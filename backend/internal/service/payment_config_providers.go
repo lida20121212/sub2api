@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
@@ -112,6 +113,7 @@ var pendingOrderStatuses = []string{
 // stripe publishableKey) are returned in plaintext by the admin GET API.
 var providerSensitiveConfigFields = map[string]map[string]struct{}{
 	payment.TypeEasyPay:   {"pkey": {}},
+	payment.TypeUSDTTRC20: {"trongridapikey": {}},
 	payment.TypeAlipay:    {"privatekey": {}, "publickey": {}, "alipaypublickey": {}},
 	payment.TypeWxpay:     {"privatekey": {}, "apiv3key": {}, "publickey": {}},
 	payment.TypeStripe:    {"secretkey": {}, "webhooksecret": {}},
@@ -124,6 +126,7 @@ var providerSensitiveConfigFields = map[string]map[string]struct{}{
 // webhook/refund verification.
 var providerPendingOrderProtectedConfigFields = map[string]map[string]struct{}{
 	payment.TypeEasyPay:   {"pkey": {}, "pid": {}},
+	payment.TypeUSDTTRC20: {"addresses": {}, "trongridapikey": {}, "currency": {}},
 	payment.TypeAlipay:    {"privatekey": {}, "publickey": {}, "alipaypublickey": {}, "appid": {}},
 	payment.TypeWxpay:     {"privatekey": {}, "apiv3key": {}, "publickey": {}, "appid": {}, "mpappid": {}, "mchid": {}, "publickeyid": {}, "certserial": {}},
 	payment.TypeStripe:    {"secretkey": {}, "webhooksecret": {}, "currency": {}},
@@ -161,27 +164,53 @@ func providerConfigFieldValue(config map[string]string, fieldName string) string
 	return ""
 }
 
-func (s *PaymentConfigService) countPendingOrders(ctx context.Context, providerInstanceID int64) (int, error) {
-	return s.entClient.PaymentOrder.Query().
-		Where(
-			paymentorder.ProviderInstanceIDEQ(strconv.FormatInt(providerInstanceID, 10)),
-			paymentorder.StatusIn(pendingOrderStatuses...),
-		).Count(ctx)
+func (s *PaymentConfigService) countPendingOrders(ctx context.Context, id int64) (int, error) {
+	count, err := s.entClient.PaymentOrder.Query().Where(paymentorder.ProviderInstanceIDEQ(strconv.FormatInt(id, 10)), paymentorder.StatusIn(pendingOrderStatuses...)).Count(ctx)
+	if err != nil {
+		return 0, err
+	}
+	instance, err := s.entClient.PaymentProviderInstance.Get(ctx, id)
+	if err != nil {
+		return count, err
+	}
+	if instance.ProviderKey != payment.TypeUSDTTRC20 {
+		return count, nil
+	}
+	// Protect observation-window orders and confirmed-but-unfulfilled deposits.
+	rows, err := s.entClient.QueryContext(ctx, `SELECT COUNT(*) FROM payment_trc20_intents i JOIN payment_orders o ON o.id=i.order_id WHERE i.provider_instance_id=$1 AND o.status NOT IN ('COMPLETED','REFUNDED','PARTIALLY_REFUNDED') AND (i.state='confirmed' OR i.expires_at >= $2)`, strconv.FormatInt(id, 10), time.Now().Add(-24*time.Hour))
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var native int
+	if !rows.Next() {
+		return 0, rows.Err()
+	}
+	if err := rows.Scan(&native); err != nil {
+		return 0, err
+	}
+	if native > count {
+		return native, nil
+	}
+	return count, nil
 }
-
 func (s *PaymentConfigService) countPendingOrdersByPlan(ctx context.Context, planID int64) (int, error) {
-	return s.entClient.PaymentOrder.Query().
-		Where(
-			paymentorder.PlanIDEQ(planID),
-			paymentorder.StatusIn(pendingOrderStatuses...),
-		).Count(ctx)
+	return s.entClient.PaymentOrder.Query().Where(paymentorder.PlanIDEQ(planID), paymentorder.StatusIn(pendingOrderStatuses...)).Count(ctx)
 }
 
 var validProviderKeys = map[string]bool{
-	payment.TypeEasyPay: true, payment.TypeAlipay: true, payment.TypeWxpay: true, payment.TypeStripe: true, payment.TypeAirwallex: true,
+	payment.TypeUSDTTRC20: true, payment.TypeEasyPay: true, payment.TypeAlipay: true, payment.TypeWxpay: true, payment.TypeStripe: true, payment.TypeAirwallex: true,
 }
 
 func (s *PaymentConfigService) CreateProviderInstance(ctx context.Context, req CreateProviderInstanceRequest) (*dbent.PaymentProviderInstance, error) {
+	if req.ProviderKey == payment.TypeUSDTTRC20 {
+		if req.RefundEnabled || req.AllowUserRefund {
+			return nil, infraerrors.BadRequest("CRYPTO_REFUND_UNSUPPORTED", "native TRC20 does not support automatic refunds")
+		}
+		if err := validateNativeTRC20Types(req.SupportedTypes); err != nil {
+			return nil, err
+		}
+	}
 	typesStr := joinTypes(req.SupportedTypes)
 	if err := validateProviderRequest(req.ProviderKey, req.Name, typesStr); err != nil {
 		return nil, err
@@ -190,6 +219,9 @@ func (s *PaymentConfigService) CreateProviderInstance(ctx context.Context, req C
 		if err := validateEasyPayCustomMethods(req.Config, typesStr); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.validateTRC20MethodCollision(ctx, 0, req.ProviderKey, typesStr, req.Enabled); err != nil {
+		return nil, err
 	}
 	if err := s.validateVisibleMethodEnablementConflicts(ctx, 0, req.ProviderKey, typesStr, req.Enabled); err != nil {
 		return nil, err
@@ -293,6 +325,16 @@ func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id in
 	if err != nil {
 		return nil, fmt.Errorf("load provider instance: %w", err)
 	}
+	if current.ProviderKey == payment.TypeUSDTTRC20 {
+		if (req.RefundEnabled != nil && *req.RefundEnabled) || (req.AllowUserRefund != nil && *req.AllowUserRefund) {
+			return nil, infraerrors.BadRequest("CRYPTO_REFUND_UNSUPPORTED", "native TRC20 does not support automatic refunds")
+		}
+		if req.SupportedTypes != nil {
+			if err := validateNativeTRC20Types(req.SupportedTypes); err != nil {
+				return nil, err
+			}
+		}
+	}
 	var pendingOrderCount *int
 	getPendingOrderCount := func() (int, error) {
 		if pendingOrderCount != nil {
@@ -312,6 +354,9 @@ func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id in
 	nextSupportedTypes := current.SupportedTypes
 	if req.SupportedTypes != nil {
 		nextSupportedTypes = joinTypes(req.SupportedTypes)
+	}
+	if err := s.validateTRC20MethodCollision(ctx, id, current.ProviderKey, nextSupportedTypes, nextEnabled); err != nil {
+		return nil, err
 	}
 	if err := s.validateVisibleMethodEnablementConflicts(ctx, id, current.ProviderKey, nextSupportedTypes, nextEnabled); err != nil {
 		return nil, err
@@ -534,12 +579,45 @@ func (s *PaymentConfigService) DeleteProviderInstance(ctx context.Context, id in
 }
 
 // encryptConfig serialises a provider config for storage.
-// New records are written as plaintext JSON; the historical AES-GCM wrapping
+// Native TRC20 configs with a TronGrid API key use AES-GCM. Other configs
+// retain their existing JSON storage behavior; historical AES-GCM wrapping
 // has been dropped but decryptConfig still accepts old ciphertext during migration.
 func (s *PaymentConfigService) encryptConfig(cfg map[string]string) (string, error) {
 	data, err := json.Marshal(cfg)
 	if err != nil {
 		return "", fmt.Errorf("marshal config: %w", err)
 	}
+	if providerConfigFieldValue(cfg, "trongridApiKey") != "" {
+		if len(s.encryptionKey) != payment.AES256KeySize {
+			return "", infraerrors.BadRequest("CRYPTO_ENCRYPTION_KEY_REQUIRED", "set a fixed TOTP_ENCRYPTION_KEY (64 hexadecimal characters) before storing the TronGrid API key")
+		}
+		return payment.Encrypt(string(data), s.encryptionKey)
+	}
 	return string(data), nil
+}
+
+func validateNativeTRC20Types(types []string) error {
+	for _, t := range types {
+		if strings.TrimSpace(t) != payment.TypeUSDTTRC20 {
+			return infraerrors.BadRequest("CRYPTO_METHOD_INVALID", "native TRC20 only supports usdt_trc20")
+		}
+	}
+	return nil
+}
+
+// Never mix an EasyPay alias with native TRC20 under the same checkout method.
+func (s *PaymentConfigService) validateTRC20MethodCollision(ctx context.Context, id int64, key, types string, enabled bool) error {
+	if !enabled || !payment.InstanceSupportsType(types, payment.TypeUSDTTRC20) {
+		return nil
+	}
+	instances, err := s.entClient.PaymentProviderInstance.Query().Where(paymentproviderinstance.EnabledEQ(true)).All(ctx)
+	if err != nil {
+		return err
+	}
+	for _, i := range instances {
+		if i.ID != id && payment.InstanceSupportsType(i.SupportedTypes, payment.TypeUSDTTRC20) && (key == payment.TypeUSDTTRC20) != (i.ProviderKey == payment.TypeUSDTTRC20) {
+			return infraerrors.Conflict("CRYPTO_METHOD_CONFLICT", "native TRC20 and another provider cannot share the usdt_trc20 checkout method")
+		}
+	}
+	return nil
 }

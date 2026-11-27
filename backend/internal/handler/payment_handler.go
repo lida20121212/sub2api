@@ -483,42 +483,47 @@ func (h *PaymentHandler) VerifyOrder(c *gin.Context) {
 // proves possession of the checkout session, so the result keeps the legacy
 // frontend contract needed by payment result pages.
 type PublicOrderResult struct {
-	ID                  int64      `json:"id"`
-	OutTradeNo          string     `json:"out_trade_no"`
-	Amount              float64    `json:"amount"`
-	PayAmount           float64    `json:"pay_amount"`
-	FeeRate             float64    `json:"fee_rate"`
-	BonusAmount         float64    `json:"bonus_amount"`
-	Currency            string     `json:"currency"`
-	PaymentType         string     `json:"payment_type"`
-	OrderType           string     `json:"order_type"`
-	Status              string     `json:"status"`
-	CreatedAt           time.Time  `json:"created_at"`
-	ExpiresAt           time.Time  `json:"expires_at"`
-	PaidAt              *time.Time `json:"paid_at,omitempty"`
-	CompletedAt         *time.Time `json:"completed_at,omitempty"`
-	RefundAmount        float64    `json:"refund_amount"`
-	RefundReason        *string    `json:"refund_reason,omitempty"`
-	RefundRequestedAt   *time.Time `json:"refund_requested_at,omitempty"`
-	RefundRequestedBy   *string    `json:"refund_requested_by,omitempty"`
-	RefundRequestReason *string    `json:"refund_request_reason,omitempty"`
-	PlanID              *int64     `json:"plan_id,omitempty"`
+	IsNativeCrypto      bool                       `json:"is_native_crypto,omitempty"`
+	CryptoPayment       *payment.CryptoPaymentInfo `json:"crypto_payment,omitempty"`
+	ID                  int64                      `json:"id"`
+	OutTradeNo          string                     `json:"out_trade_no"`
+	Amount              float64                    `json:"amount"`
+	PayAmount           float64                    `json:"pay_amount"`
+	FeeRate             float64                    `json:"fee_rate"`
+	BonusAmount         float64                    `json:"bonus_amount"`
+	Currency            string                     `json:"currency"`
+	PaymentType         string                     `json:"payment_type"`
+	OrderType           string                     `json:"order_type"`
+	Status              string                     `json:"status"`
+	CreatedAt           time.Time                  `json:"created_at"`
+	ExpiresAt           time.Time                  `json:"expires_at"`
+	PaidAt              *time.Time                 `json:"paid_at,omitempty"`
+	CompletedAt         *time.Time                 `json:"completed_at,omitempty"`
+	RefundAmount        float64                    `json:"refund_amount"`
+	RefundReason        *string                    `json:"refund_reason,omitempty"`
+	RefundRequestedAt   *time.Time                 `json:"refund_requested_at,omitempty"`
+	RefundRequestedBy   *string                    `json:"refund_requested_by,omitempty"`
+	RefundRequestReason *string                    `json:"refund_request_reason,omitempty"`
+	PlanID              *int64                     `json:"plan_id,omitempty"`
 }
 
 // PublicOrderVerifyResult is returned by the legacy anonymous out_trade_no
 // lookup. Keep this intentionally minimal because out_trade_no is not secret.
 type PublicOrderVerifyResult struct {
-	OutTradeNo  string     `json:"out_trade_no"`
-	Status      string     `json:"status"`
-	Paid        bool       `json:"paid"`
-	CreatedAt   time.Time  `json:"created_at"`
-	ExpiresAt   time.Time  `json:"expires_at"`
-	PaidAt      *time.Time `json:"paid_at,omitempty"`
-	CompletedAt *time.Time `json:"completed_at,omitempty"`
+	IsNativeCrypto bool       `json:"is_native_crypto,omitempty"`
+	OutTradeNo     string     `json:"out_trade_no"`
+	Status         string     `json:"status"`
+	Paid           bool       `json:"paid"`
+	CreatedAt      time.Time  `json:"created_at"`
+	ExpiresAt      time.Time  `json:"expires_at"`
+	PaidAt         *time.Time `json:"paid_at,omitempty"`
+	CompletedAt    *time.Time `json:"completed_at,omitempty"`
 }
 
 func buildPublicOrderResult(order *dbent.PaymentOrder) PublicOrderResult {
 	return PublicOrderResult{
+		IsNativeCrypto:      service.PaymentOrderIsNativeCrypto(order),
+		CryptoPayment:       service.PaymentOrderCrypto(order),
 		ID:                  order.ID,
 		OutTradeNo:          order.OutTradeNo,
 		Amount:              order.Amount,
@@ -544,13 +549,14 @@ func buildPublicOrderResult(order *dbent.PaymentOrder) PublicOrderResult {
 
 func buildPublicOrderVerifyResult(order *dbent.PaymentOrder) PublicOrderVerifyResult {
 	return PublicOrderVerifyResult{
-		OutTradeNo:  order.OutTradeNo,
-		Status:      order.Status,
-		Paid:        publicOrderStatusPaid(order.Status),
-		CreatedAt:   order.CreatedAt,
-		ExpiresAt:   order.ExpiresAt,
-		PaidAt:      order.PaidAt,
-		CompletedAt: order.CompletedAt,
+		IsNativeCrypto: service.PaymentOrderIsNativeCrypto(order),
+		OutTradeNo:     order.OutTradeNo,
+		Status:         order.Status,
+		Paid:           publicOrderStatusPaid(order.Status),
+		CreatedAt:      order.CreatedAt,
+		ExpiresAt:      order.ExpiresAt,
+		PaidAt:         order.PaidAt,
+		CompletedAt:    order.CompletedAt,
 	}
 }
 
@@ -628,28 +634,30 @@ func isMobile(c *gin.Context) bool {
 }
 
 type PaymentOrderResult struct {
-	ID                  int64      `json:"id"`
-	UserID              int64      `json:"user_id"`
-	Amount              float64    `json:"amount"`
-	PayAmount           float64    `json:"pay_amount"`
-	FeeRate             float64    `json:"fee_rate"`
-	BonusAmount         float64    `json:"bonus_amount"`
-	Currency            string     `json:"currency"`
-	PaymentType         string     `json:"payment_type"`
-	OutTradeNo          string     `json:"out_trade_no"`
-	Status              string     `json:"status"`
-	OrderType           string     `json:"order_type"`
-	CreatedAt           time.Time  `json:"created_at"`
-	ExpiresAt           time.Time  `json:"expires_at"`
-	PaidAt              *time.Time `json:"paid_at,omitempty"`
-	CompletedAt         *time.Time `json:"completed_at,omitempty"`
-	RefundAmount        float64    `json:"refund_amount"`
-	RefundReason        *string    `json:"refund_reason,omitempty"`
-	RefundRequestedAt   *time.Time `json:"refund_requested_at,omitempty"`
-	RefundRequestedBy   *string    `json:"refund_requested_by,omitempty"`
-	RefundRequestReason *string    `json:"refund_request_reason,omitempty"`
-	PlanID              *int64     `json:"plan_id,omitempty"`
-	ProviderInstanceID  *string    `json:"provider_instance_id,omitempty"`
+	IsNativeCrypto      bool                       `json:"is_native_crypto,omitempty"`
+	CryptoPayment       *payment.CryptoPaymentInfo `json:"crypto_payment,omitempty"`
+	ID                  int64                      `json:"id"`
+	UserID              int64                      `json:"user_id"`
+	Amount              float64                    `json:"amount"`
+	PayAmount           float64                    `json:"pay_amount"`
+	FeeRate             float64                    `json:"fee_rate"`
+	BonusAmount         float64                    `json:"bonus_amount"`
+	Currency            string                     `json:"currency"`
+	PaymentType         string                     `json:"payment_type"`
+	OutTradeNo          string                     `json:"out_trade_no"`
+	Status              string                     `json:"status"`
+	OrderType           string                     `json:"order_type"`
+	CreatedAt           time.Time                  `json:"created_at"`
+	ExpiresAt           time.Time                  `json:"expires_at"`
+	PaidAt              *time.Time                 `json:"paid_at,omitempty"`
+	CompletedAt         *time.Time                 `json:"completed_at,omitempty"`
+	RefundAmount        float64                    `json:"refund_amount"`
+	RefundReason        *string                    `json:"refund_reason,omitempty"`
+	RefundRequestedAt   *time.Time                 `json:"refund_requested_at,omitempty"`
+	RefundRequestedBy   *string                    `json:"refund_requested_by,omitempty"`
+	RefundRequestReason *string                    `json:"refund_request_reason,omitempty"`
+	PlanID              *int64                     `json:"plan_id,omitempty"`
+	ProviderInstanceID  *string                    `json:"provider_instance_id,omitempty"`
 }
 
 func sanitizePaymentOrdersForResponse(orders []*dbent.PaymentOrder) []PaymentOrderResult {
@@ -667,6 +675,8 @@ func sanitizePaymentOrderForResponse(order *dbent.PaymentOrder) *PaymentOrderRes
 		return nil
 	}
 	return &PaymentOrderResult{
+		IsNativeCrypto:      service.PaymentOrderIsNativeCrypto(order),
+		CryptoPayment:       service.PaymentOrderCrypto(order),
 		ID:                  order.ID,
 		UserID:              order.UserID,
 		Amount:              order.Amount,

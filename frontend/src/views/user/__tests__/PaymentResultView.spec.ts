@@ -536,3 +536,45 @@ describe('PaymentResultView', () => {
     expect(wrapper.text()).not.toContain('payment.methods.alipay_direct')
   })
 })
+
+describe('native TRC20 result settlement', () => {
+  afterEach(() => vi.useRealTimers())
+  it.each(['PAID', 'RECHARGING'])('does not show credited success when the first response is %s', async (status) => {
+    vi.useFakeTimers()
+    routeState.query = { order_id: '42' }
+    window.localStorage.clear()
+    pollOrderStatus.mockReset()
+    verifyOrder.mockReset()
+    refreshUser.mockReset()
+    const payment = {network:'TRC20',asset:'USDT',address:'TUoHaVjx7n5xz8LwPRDckgFrDWhMhuSuJM',exact_amount:'1.003217',credit_amount:'2.00',expires_at:'2099-01-01T00:00:00Z'}
+    pollOrderStatus.mockResolvedValue({...orderFactory(status),payment_type:'usdt_trc20',currency:'USD',crypto_payment:payment})
+    const wrapper = mount(PaymentResultView,{global:{stubs:{OrderStatusBadge:true}}})
+    await flushPromises()
+    expect(wrapper.text()).toContain('payment.result.processing')
+    expect(wrapper.text()).not.toContain('payment.result.success')
+    expect(wrapper.text()).toContain('1.003217 USDT')
+    expect(wrapper.text()).toContain('2.00 USD')
+    expect(wrapper.find('a[href="/keys"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('anonymous native TRC20 settlement status', () => {
+  afterEach(() => vi.useRealTimers())
+  it.each(['PAID', 'RECHARGING', 'COMPLETED'])('uses the server native marker for first response %s without exposing deposit details', async (status) => {
+    vi.useFakeTimers()
+    window.localStorage.clear()
+    routeState.query={resume_token:'native-resume'}
+    refreshUser.mockReset()
+    refreshUser.mockResolvedValue({})
+    resolveOrderPublicByResumeToken.mockReset()
+    resolveOrderPublicByResumeToken.mockResolvedValue({data:{out_trade_no:'native-only',status,paid:status!=='PENDING',created_at:'2026-11-26T00:00:00Z',expires_at:'2099-01-01T00:00:00Z',is_native_crypto:true}})
+    const wrapper=mount(PaymentResultView,{global:{stubs:{OrderStatusBadge:true}}})
+    await flushPromises()
+    expect(wrapper.text()).toContain(status==='COMPLETED'?'payment.result.success':'payment.result.processing')
+    expect(wrapper.find('a[href="/keys"]').exists()).toBe(status==='COMPLETED')
+    if(status!=='COMPLETED') expect(wrapper.text()).not.toContain('payment.result.success')
+    expect(wrapper.text()).not.toContain('1.003217')
+    wrapper.unmount()
+  })
+})

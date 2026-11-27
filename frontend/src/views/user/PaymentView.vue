@@ -26,6 +26,7 @@
             :currency="paymentState.currency || selectedCurrency"
             :out-trade-no="paymentState.outTradeNo"
             :mobile-alipay-deep-link="paymentState.alipayMobilePrecreateDeepLink"
+            :crypto-payment="paymentState.cryptoPayment"
             @done="onPaymentDone"
             @success="onPaymentSuccess"
             @settled="onPaymentSettled"
@@ -59,7 +60,7 @@
               ></div>
               <AmountInput
                 v-model="amount"
-                :amounts="[10, 20, 50, 100, 200, 500, 1000, 2000, 5000]"
+                :amounts="quickAmounts"
                 :min="globalMinAmount"
                 :max="globalMaxAmount"
                 :bonus-tiers="rechargeBonusTiers"
@@ -67,6 +68,7 @@
                 :multiplier="balanceRechargeMultiplier"
                 :currency="selectedCurrency"
               />
+              <p v-if="selectedLimit?.asset === 'USDT'" class="mt-3 text-sm text-gray-600 dark:text-gray-300">{{ t('payment.crypto.preOrderHint') }}</p>
               <p v-if="amountError" class="mt-2 text-xs text-amber-600 dark:text-amber-300">{{ amountError }}</p>
             </div>
             <div v-if="enabledMethods.length >= 1" class="card p-6">
@@ -316,6 +318,7 @@ import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { DEFAULT_PAYMENT_CURRENCY, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
+import { normalizeCryptoPayment } from '@/components/payment/cryptoPayment'
 import { planValiditySuffix as validitySuffixOf } from '@/components/payment/validity'
 import type { PaymentMethodOption } from '@/components/payment/PaymentMethodSelector.vue'
 import { buildPaymentErrorToastMessage, describePaymentScenarioError } from './paymentUx'
@@ -614,6 +617,11 @@ const globalMaxAmount = computed(() => {
 // Selected method's limits (for validation and error messages)
 const selectedLimit = computed(() => visibleMethods.value[selectedMethod.value])
 const selectedCurrency = computed(() => normalizePaymentCurrency(selectedLimit.value?.currency))
+const quickAmounts = computed(() => {
+  const amounts = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000]
+  if (selectedLimit.value?.asset === 'USDT' && selectedCurrency.value === 'USD' && selectedLimit.value.available !== false && amountFitsMethod(1, selectedMethod.value)) amounts.unshift(1)
+  return amounts
+})
 const localeCode = computed(() => {
   const raw = i18n.locale as unknown
   if (typeof raw === 'string') return raw
@@ -744,20 +752,21 @@ function subscriptionTotalAmountForCurrency(value: number, currency: string): nu
 // Subscription-specific: method options based on gateway pay amount
 const subMethodOptions = computed<PaymentMethodOption[]>(() => {
   const price = selectedPlan.value?.price ?? 0
-  return enabledMethods.value.map((type) => {
+  return enabledMethods.value.filter(type => visibleMethods.value[type]?.balance_only !== true).map((type) => {
     const ml = visibleMethods.value[type]
     const currency = normalizePaymentCurrency(ml?.currency)
     return {
       type,
       display_name: ml?.display_name,
       fee_rate: ml?.fee_rate ?? 0,
-      available: ml?.available !== false && amountFitsMethod(subscriptionTotalAmountForCurrency(price, currency), type),
+      available: ml?.available !== false && ml?.balance_only !== true && amountFitsMethod(subscriptionTotalAmountForCurrency(price, currency), type),
     }
   })
 })
 
 const canSubmitSubscription = computed(() =>
   selectedPlan.value !== null
+    && selectedLimit.value?.balance_only !== true
     && amountFitsMethod(subTotalAmount.value, selectedMethod.value)
     && selectedLimit.value?.available !== false
 )
@@ -1189,6 +1198,15 @@ onMounted(async () => {
         { resumeToken: routeResumeToken },
       )
       if (restored) {
+        // Never display a cached chain receiving address before confirming it with the server.
+        if (restored.cryptoPayment) {
+          const latest = await paymentAPI.getOrder(restored.orderId)
+          const cryptoPayment = normalizeCryptoPayment(latest.data.crypto_payment)
+          if (!cryptoPayment) { removeRecoverySnapshot(); return }
+          restored.cryptoPayment = cryptoPayment
+          restored.qrCode = cryptoPayment.address
+          restored.expiresAt = cryptoPayment.expires_at
+        }
         paymentState.value = restored
         paymentPhase.value = 'paying'
         const restoredMethod = normalizeVisibleMethod(restored.paymentType)

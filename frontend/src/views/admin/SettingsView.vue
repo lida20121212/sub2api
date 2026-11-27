@@ -12534,6 +12534,7 @@ const allPaymentTypes = computed(() => [
   { value: "wxpay", label: t("payment.methods.wxpay") },
   { value: "stripe", label: t("payment.methods.stripe") },
   { value: "airwallex", label: t("payment.methods.airwallex") },
+  { value: "usdt_trc20", label: t("payment.methods.usdt_trc20") },
 ]);
 
 function isPaymentTypeEnabled(type: string): boolean {
@@ -12591,6 +12592,7 @@ const providerKeyOptions = computed(() => [
   { value: "wxpay", label: t("admin.settings.payment.providerWxpay") },
   { value: "stripe", label: t("admin.settings.payment.providerStripe") },
   { value: "airwallex", label: t("admin.settings.payment.providerAirwallex") },
+  { value: "usdt_trc20", label: t("admin.settings.payment.providerTrc20") },
 ]);
 
 const enabledProviderKeyOptions = computed(() => {

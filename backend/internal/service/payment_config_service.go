@@ -131,6 +131,8 @@ type UpdatePaymentConfigRequest struct {
 
 // MethodLimits holds per-payment-type limits.
 type MethodLimits struct {
+	BalanceOnly bool    `json:"balance_only,omitempty"`
+	Asset       string  `json:"asset,omitempty"`
 	PaymentType string  `json:"payment_type"`
 	DisplayName string  `json:"display_name,omitempty"`
 	Currency    string  `json:"currency"`

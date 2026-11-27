@@ -89,6 +89,9 @@ func (s *PaymentService) CreateOrder(ctx context.Context, req CreateOrderRequest
 	if sel != nil {
 		selectedCurrency = paymentProviderConfigCurrency(sel.ProviderKey, sel.Config)
 	}
+	if sel != nil && sel.ProviderKey == payment.TypeUSDTTRC20 && req.OrderType != payment.OrderTypeBalance {
+		return nil, infraerrors.BadRequest("CRYPTO_BALANCE_ONLY", "native TRC20 only supports balance recharge")
+	}
 	if selectedCurrency != methodCurrency {
 		payAmountStr, payAmount, err = calculateCreateOrderPayAmountForOrderType(limitAmount, feeRate, selectedCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate)
 		if err != nil {
@@ -307,7 +310,7 @@ func buildPaymentOrderProviderSnapshot(sel *payment.InstanceSelection, req Creat
 			snapshot["merchant_id"] = merchantID
 		}
 	}
-	if providerKey == payment.TypeStripe {
+	if providerKey == payment.TypeStripe || providerKey == payment.TypeUSDTTRC20 {
 		snapshot["currency"] = paymentProviderConfigCurrency(providerKey, sel.Config)
 	}
 	if providerKey == payment.TypeAirwallex {
@@ -409,7 +412,7 @@ func (s *PaymentService) usesOfficialWxpayVisibleMethod(ctx context.Context) boo
 }
 
 func (s *PaymentService) invokeProvider(ctx context.Context, order *dbent.PaymentOrder, req CreateOrderRequest, cfg *PaymentConfig, limitAmount float64, payAmountStr string, payAmount float64, plan *dbent.SubscriptionPlan, sel *payment.InstanceSelection) (*CreateOrderResponse, error) {
-	prov, err := provider.CreateProvider(sel.ProviderKey, sel.InstanceID, sel.Config)
+	prov, err := s.createRuntimePaymentProvider(sel.ProviderKey, sel.InstanceID, sel.Config)
 	if err != nil {
 		slog.Error("[PaymentService] CreateProvider failed", "provider", sel.ProviderKey, "instance", sel.InstanceID, "error", err)
 		// If the provider returned a structured ApplicationError (e.g. WXPAY_CONFIG_MISSING_KEY),
@@ -457,6 +460,10 @@ func (s *PaymentService) invokeProvider(ctx context.Context, order *dbent.Paymen
 		IsMobile:    req.IsMobile,
 		ReturnURL:   providerReturnURL,
 	}, sel, outTradeNo, payAmountStr, subject)
+	providerReq.OrderType = order.OrderType
+	providerReq.CreatedAt = order.CreatedAt
+	providerReq.ExpiresAt = order.ExpiresAt
+	providerReq.CreditAmount = fmt.Sprintf("%.2f", order.Amount)
 	providerReq.AlipayMobilePrecreate = shouldUseAlipayMobilePrecreate(req, cfg, sel)
 	finishProviderCall := servertiming.ObserveDependency(ctx, "payment")
 	pr, err := prov.CreatePayment(ctx, providerReq)
@@ -467,6 +474,15 @@ func (s *PaymentService) invokeProvider(ctx context.Context, order *dbent.Paymen
 			return nil, appErr
 		}
 		return nil, classifyCreatePaymentError(req, sel.ProviderKey, err)
+	}
+	if pr.CryptoPayment != nil {
+		if order.ProviderSnapshot == nil {
+			order.ProviderSnapshot = map[string]any{}
+		}
+		order.ProviderSnapshot["crypto_payment"] = map[string]any{"network": pr.CryptoPayment.Network, "asset": pr.CryptoPayment.Asset, "address": pr.CryptoPayment.Address, "exact_amount": pr.CryptoPayment.ExactAmount, "credit_amount": pr.CryptoPayment.CreditAmount, "expires_at": pr.CryptoPayment.ExpiresAt}
+		if _, err := s.entClient.PaymentOrder.UpdateOneID(order.ID).SetProviderSnapshot(order.ProviderSnapshot).Save(ctx); err != nil {
+			return nil, fmt.Errorf("persist crypto snapshot: %w", err)
+		}
 	}
 	sanitizeCreatePaymentResponseDetails(pr)
 	_, err = s.entClient.PaymentOrder.UpdateOneID(order.ID).
@@ -743,27 +759,28 @@ func classifyCreatePaymentError(req CreateOrderRequest, providerKey string, err 
 
 func buildCreateOrderResponse(order *dbent.PaymentOrder, req CreateOrderRequest, payAmount float64, sel *payment.InstanceSelection, pr *payment.CreatePaymentResponse, resultType payment.CreatePaymentResultType) *CreateOrderResponse {
 	return &CreateOrderResponse{
-		OrderID:      order.ID,
-		Amount:       order.Amount,
-		PayAmount:    payAmount,
-		FeeRate:      order.FeeRate,
-		BonusAmount:  order.BonusAmount,
-		Status:       OrderStatusPending,
-		ResultType:   resultType,
-		PaymentType:  req.PaymentType,
-		OutTradeNo:   order.OutTradeNo,
-		PayURL:       pr.PayURL,
-		QRCode:       pr.QRCode,
-		ClientSecret: pr.ClientSecret,
-		IntentID:     pr.IntentID,
-		Currency:     pr.Currency,
-		CountryCode:  pr.CountryCode,
-		PaymentEnv:   pr.PaymentEnv,
-		OAuth:        pr.OAuth,
-		JSAPI:        pr.JSAPI,
-		JSAPIPayload: pr.JSAPI,
-		ExpiresAt:    order.ExpiresAt,
-		PaymentMode:  sel.PaymentMode,
+		OrderID:       order.ID,
+		Amount:        order.Amount,
+		PayAmount:     payAmount,
+		FeeRate:       order.FeeRate,
+		BonusAmount:   order.BonusAmount,
+		Status:        OrderStatusPending,
+		ResultType:    resultType,
+		PaymentType:   req.PaymentType,
+		OutTradeNo:    order.OutTradeNo,
+		PayURL:        pr.PayURL,
+		QRCode:        pr.QRCode,
+		CryptoPayment: pr.CryptoPayment,
+		ClientSecret:  pr.ClientSecret,
+		IntentID:      pr.IntentID,
+		Currency:      pr.Currency,
+		CountryCode:   pr.CountryCode,
+		PaymentEnv:    pr.PaymentEnv,
+		OAuth:         pr.OAuth,
+		JSAPI:         pr.JSAPI,
+		JSAPIPayload:  pr.JSAPI,
+		ExpiresAt:     order.ExpiresAt,
+		PaymentMode:   sel.PaymentMode,
 	}
 }
 

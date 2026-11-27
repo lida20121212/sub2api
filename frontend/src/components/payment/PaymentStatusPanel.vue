@@ -23,7 +23,7 @@
               <div class="flex justify-between">
                 <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.amount') }}</span>
                 <span class="font-medium text-gray-900 dark:text-white">
-                  {{ creditedAmountSymbol }}{{ paidOrder.amount.toFixed(2) }}
+                  {{ activeCrypto ? activeCrypto.credit_amount + ' USD' : creditedAmountSymbol + paidOrder.amount.toFixed(2) }}
                   <span v-if="(paidOrder.bonus_amount ?? 0) > 0" class="ml-1 text-xs font-normal text-amber-600 dark:text-amber-400">
                     ({{ t('payment.orders.bonusIncluded', { amount: creditedAmountSymbol + (paidOrder.bonus_amount ?? 0).toFixed(2) }) }})
                   </span>
@@ -31,10 +31,11 @@
               </div>
               <div class="flex justify-between">
                 <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.payAmount') }}</span>
-                <span class="font-medium text-gray-900 dark:text-white">{{ formatGatewayAmount(paidOrder.pay_amount, paidOrder.currency) }}</span>
+                <span class="font-medium text-gray-900 dark:text-white">{{ paidOrder.crypto_payment ? paidOrder.crypto_payment.exact_amount + ' USDT' : formatGatewayAmount(paidOrder.pay_amount, paidOrder.currency) }}</span>
               </div>
             </div>
           </div>
+          <a v-if="activeCrypto" href="/keys" class="btn btn-primary">{{ t('payment.crypto.createKey') }}</a>
           <button class="btn btn-primary" @click="handleDone">{{ t('common.confirm') }}</button>
         </div>
       </div>
@@ -66,7 +67,9 @@
             </svg>
           </div>
           <p class="text-lg font-bold text-gray-900 dark:text-white">{{ t('payment.qr.expired') }}</p>
-          <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('payment.qr.expiredDesc') }}</p>
+          <p class="text-sm text-gray-500 dark:text-gray-400">{{ activeCrypto ? t('payment.crypto.expiredHint') : t('payment.qr.expiredDesc') }}</p>
+          <button v-if="activeCrypto" type="button" data-test="verify-crypto" class="btn btn-secondary" :disabled="manualVerifying" @click="verifyCryptoAgain">{{ t('payment.crypto.checkAgain') }}</button>
+          <p v-if="cryptoVerifyMessage" role="status" class="text-sm text-gray-500">{{ cryptoVerifyMessage }}</p>
           <button class="btn btn-primary" @click="handleDone">{{ t('common.confirm') }}</button>
         </div>
       </div>
@@ -174,28 +177,40 @@
     <template v-else-if="showQRCode">
       <div class="card p-6">
         <div class="flex flex-col items-center space-y-4">
-          <p class="text-lg font-semibold text-gray-900 dark:text-white">{{ scanTitle }}</p>
-          <div :class="['relative rounded-lg border-2 p-4', qrBorderClass]">
+          <p v-if="!activeCrypto" class="text-lg font-semibold text-gray-900 dark:text-white">{{ scanTitle }}</p>
+          <component :is="activeCrypto ? CryptoPaymentDetails : 'div'" v-bind="cryptoDetailsProps" :class="activeCrypto ? 'w-full' : ''">
+          <div v-if="!activeCrypto || (remainingSeconds > 0 && !chainSettling)" :class="['relative rounded-lg border-2 p-4', qrBorderClass]">
             <canvas ref="qrCanvas" class="mx-auto"></canvas>
-            <!-- Brand logo overlay -->
-            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <!-- Wallet codes stay unobstructed. -->
+            <div v-if="!activeCrypto" class="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span :class="['rounded-full p-2 shadow ring-2 ring-white', qrLogoBgClass]">
                 <img :src="qrLogoIcon" alt="" class="h-5 w-5 brightness-0 invert" />
               </span>
             </div>
           </div>
+          </component>
           <p v-if="scanHint" class="text-center text-sm text-gray-500 dark:text-gray-400">{{ scanHint }}</p>
           <button v-if="payUrl" class="btn btn-secondary text-sm" @click="reopenPopup">
             {{ t('payment.qr.openPayWindow') }}
           </button>
         </div>
       </div>
-      <div class="card p-4 text-center">
+      <div v-if="!activeCrypto || !chainSettling" class="card p-4 text-center">
         <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('payment.qr.expiresIn') }}</p>
         <p class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">{{ countdownDisplay }}</p>
         <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">{{ t('payment.qr.waitingPayment') }}</p>
+        <button v-if="activeCrypto && remainingSeconds <= 0" type="button" class="btn btn-secondary mt-3" :disabled="manualVerifying" @click="verifyCryptoAgain">{{ t('payment.crypto.checkAgain') }}</button>
+        <p v-if="cryptoVerifyMessage" role="status" class="mt-2 text-sm text-gray-500">{{ cryptoVerifyMessage }}</p>
       </div>
-      <button class="btn btn-secondary w-full" :disabled="cancelling" @click="handleCancel">
+      <div v-if="activeCrypto && chainSettling" class="text-center">
+        <button type="button" class="btn btn-secondary" :disabled="manualVerifying" @click="verifyCryptoAgain">{{ t('payment.crypto.checkAgain') }}</button>
+        <p v-if="cryptoVerifyMessage" role="status" class="mt-2 text-sm text-gray-500">{{ cryptoVerifyMessage }}</p>
+      </div>
+      <template v-if="activeCrypto">
+        <button type="button" class="btn btn-secondary w-full" @click="handleDone">{{ t('payment.result.backToRecharge') }}</button>
+        <p class="text-center text-sm text-gray-500 dark:text-gray-400">{{ t('payment.crypto.returnHint') }}</p>
+      </template>
+      <button v-else class="btn btn-secondary w-full" :disabled="cancelling" @click="handleCancel">
         {{ cancelling ? t('common.processing') : t('payment.qr.cancelOrder') }}
       </button>
     </template>
@@ -231,7 +246,9 @@ import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { getPaymentPopupFeatures, isBuiltInAlipayMethod, isBuiltInWxpayMethod } from '@/components/payment/providerConfig'
 import { currencySymbol, formatPaymentAmount, normalizePaymentCurrency } from '@/components/payment/currency'
-import type { PaymentOrder } from '@/types/payment'
+import type { CryptoPayment, PaymentOrder } from '@/types/payment'
+import CryptoPaymentDetails from './CryptoPaymentDetails.vue'
+import { CRYPTO_CONFIRMATION_POLL_WINDOW_MS } from './cryptoPayment'
 import Icon from '@/components/icons/Icon.vue'
 import QRCode from 'qrcode'
 import alipayIcon from '@/assets/icons/alipay.svg'
@@ -255,6 +272,7 @@ const props = defineProps<{
   currency?: string
   outTradeNo?: string
   mobileAlipayDeepLink?: boolean
+  cryptoPayment?: CryptoPayment
 }>()
 
 type PaymentOutcome = 'success' | 'cancelled' | 'expired'
@@ -271,6 +289,12 @@ const qrUrl = ref('')
 const remainingSeconds = ref(0)
 const cancelling = ref(false)
 const paidOrder = ref<PaymentOrder | null>(null)
+const activeCrypto = computed(() => paidOrder.value?.crypto_payment || props.cryptoPayment)
+const chainSettling = ref(false)
+const cryptoDetailsProps = computed(() => activeCrypto.value ? { payment: activeCrypto.value, expired: remainingSeconds.value <= 0 && !chainSettling.value, settling: chainSettling.value } : {})
+const manualVerifying = ref(false)
+const cryptoVerifyMessage = ref('')
+let lastCryptoPollAt = 0
 const deepLinkState = ref<AlipayDeepLinkState>('idle')
 const deepLinkFallbackVisible = ref(false)
 const paymentCurrency = computed(() => normalizePaymentCurrency(props.currency))
@@ -320,6 +344,7 @@ const qrLogoIcon = computed(() => {
 })
 
 const scanTitle = computed(() => {
+  if (activeCrypto.value) return 'USDT · TRC20'
   if (isAlipay.value) return t('payment.qr.scanAlipay')
   if (isWxpay.value) return t('payment.qr.scanWxpay')
   return t('payment.qr.scanToPay')
@@ -345,6 +370,7 @@ function formatGatewayAmount(value: number, currency?: string | null): string {
 }
 
 function isSuccessStatus(status: string | null | undefined): boolean {
+  if (activeCrypto.value) return status === 'COMPLETED'
   return status === 'COMPLETED' || status === 'PAID' || status === 'RECHARGING'
 }
 
@@ -423,6 +449,12 @@ async function pollStatus() {
   if (!props.orderId || outcome.value) return
   // 防重入：接口（含 verifyOrder 二次确认）响应慢于 3 秒轮询间隔时避免并发重叠请求。
   if (pollInFlight) return
+  if (activeCrypto.value && remainingSeconds.value <= 0) {
+    const graceEnds = Date.parse(activeCrypto.value.expires_at) + CRYPTO_CONFIRMATION_POLL_WINDOW_MS
+    if (Date.now() >= graceEnds) { cleanup(); if (!chainSettling.value) setOutcome('expired'); return }
+    if (Date.now() - lastCryptoPollAt < 15000) return
+    lastCryptoPollAt = Date.now()
+  }
   pollInFlight = true
   try {
     let order = await paymentStore.pollOrderStatus(props.orderId)
@@ -431,6 +463,10 @@ async function pollStatus() {
     if (outcome.value) return
     order = await tryRecoverPendingOrder(order)
     if (outcome.value) return
+    if (activeCrypto.value) {
+      paidOrder.value = order
+      chainSettling.value = order.status === 'PAID' || order.status === 'RECHARGING'
+    }
     if (isSuccessStatus(order.status)) {
       cleanup()
       paidOrder.value = order
@@ -439,7 +475,7 @@ async function pollStatus() {
     } else if (order.status === 'CANCELLED') {
       cleanup()
       setOutcome('cancelled')
-    } else if (order.status === 'EXPIRED' || order.status === 'FAILED') {
+    } else if ((order.status === 'EXPIRED' && !activeCrypto.value) || order.status === 'FAILED') {
       cleanup()
       setOutcome('expired')
     }
@@ -451,11 +487,35 @@ async function pollStatus() {
 function startCountdown(seconds: number) {
   remainingSeconds.value = Math.max(0, seconds)
   const deadline = Date.now() + remainingSeconds.value * 1000
-  if (remainingSeconds.value <= 0) { setOutcome('expired'); return }
+  if (remainingSeconds.value <= 0) { if (!activeCrypto.value) setOutcome('expired'); return }
   countdownTimer = setInterval(() => {
     remainingSeconds.value = Math.max(0, Math.floor((deadline - Date.now()) / 1000))
-    if (remainingSeconds.value <= 0) { setOutcome('expired'); cleanup() }
+    if (remainingSeconds.value <= 0) {
+      if (activeCrypto.value) {
+        if (countdownTimer) clearInterval(countdownTimer)
+        countdownTimer = null
+      } else { setOutcome('expired'); cleanup() }
+    }
   }, 1000)
+}
+
+async function verifyCryptoAgain() {
+  if (!activeCrypto.value || !props.outTradeNo || manualVerifying.value) return
+  manualVerifying.value = true
+  cryptoVerifyMessage.value = ''
+  try {
+    const result = await paymentAPI.verifyOrder(props.outTradeNo)
+    const order = result.data
+    paidOrder.value = order
+    chainSettling.value = order.status === 'PAID' || order.status === 'RECHARGING'
+    if (order.status === 'COMPLETED') {
+      cleanup(); setOutcome('success'); emit('success')
+    } else {
+      cryptoVerifyMessage.value = t('payment.crypto.awaitingConfirmation')
+    }
+  } catch (error) {
+    appStore.showError(extractI18nErrorMessage(error, t, 'payment.errors', t('common.error')))
+  } finally { manualVerifying.value = false }
 }
 
 async function handleCancel() {
@@ -482,7 +542,7 @@ function cleanup() {
 }
 
 // Initialize on mount
-qrUrl.value = props.qrCode
+qrUrl.value = props.cryptoPayment?.address || props.qrCode
 verifyAttempts = 0
 lastVerifyAt = 0
 let seconds = 30 * 60
@@ -493,6 +553,7 @@ startCountdown(seconds)
 pollTimer = setInterval(pollStatus, 3000)
 renderQR()
 
+watch(() => activeCrypto.value?.address, address => { if (address) qrUrl.value = address })
 watch([() => qrUrl.value, showQRCode], () => renderQR())
 onMounted(() => {
   if (!isMobileAlipayDeepLink.value) return

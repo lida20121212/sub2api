@@ -19,7 +19,7 @@ export type OrderStatus =
   | 'REFUNDED'
   | 'REFUND_FAILED'
 
-export type PaymentType = 'alipay' | 'wxpay' | 'alipay_direct' | 'wxpay_direct' | 'stripe' | 'easypay' | 'airwallex'
+export type PaymentType = 'alipay' | 'wxpay' | 'alipay_direct' | 'wxpay_direct' | 'stripe' | 'easypay' | 'airwallex' | 'usdt_trc20'
 
 export type OrderType = 'balance' | 'subscription'
 
@@ -48,6 +48,9 @@ export interface PaymentConfig {
 }
 
 export interface MethodLimit {
+  /** Native chain payments support balance recharge only. */
+  balance_only?: boolean
+  asset?: string
   currency?: string
   display_name?: string
   daily_limit: number
@@ -94,7 +97,18 @@ export interface CheckoutInfoResponse {
 
 // ==================== Orders ====================
 
+export interface CryptoPayment {
+  network: 'TRC20'
+  asset: 'USDT'
+  address: string
+  exact_amount: string
+  credit_amount: string
+  expires_at: string
+  transaction_id?: string
+}
+
 export interface PaymentOrder {
+  crypto_payment?: CryptoPayment
   id: number
   user_id: number
   amount: number
@@ -213,6 +227,7 @@ export interface WechatJSAPIPayload {
 }
 
 export interface CreateOrderResult {
+  crypto_payment?: CryptoPayment
   order_id: number
   amount: number
   pay_url?: string

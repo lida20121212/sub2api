@@ -34,6 +34,11 @@ func (s *PaymentConfigService) GetAvailableMethodLimits(ctx context.Context) (*M
 		ml := pcAggregateMethodLimits(pt, insts)
 		ml.DisplayName = s.pcAggregateMethodDisplayName(pt, insts)
 		ml.Currency = currency
+		if nativeTRC20Instances(insts) {
+			ml.BalanceOnly = true
+			ml.Asset = "USDT"
+			ml.DisplayName = "USDT (TRC20)"
+		}
 		resp.Methods[ml.PaymentType] = ml
 	}
 	resp.GlobalMin, resp.GlobalMax = pcComputeGlobalRange(resp.Methods)
@@ -97,6 +102,11 @@ func (s *PaymentConfigService) GetMethodLimits(ctx context.Context, types []stri
 		ml := pcAggregateMethodLimits(pt, matching)
 		ml.DisplayName = s.pcAggregateMethodDisplayName(pt, matching)
 		ml.Currency = currency
+		if nativeTRC20Instances(matching) {
+			ml.BalanceOnly = true
+			ml.Asset = "USDT"
+			ml.DisplayName = "USDT (TRC20)"
+		}
 		result = append(result, ml)
 	}
 	return result, nil

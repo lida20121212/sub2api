@@ -248,7 +248,7 @@ func paymentOrderQueryReference(order *dbent.PaymentOrder, prov payment.Provider
 	}
 
 	switch payment.GetBasePaymentType(providerKey) {
-	case payment.TypeAlipay, payment.TypeEasyPay, payment.TypeWxpay:
+	case payment.TypeAlipay, payment.TypeEasyPay, payment.TypeWxpay, payment.TypeUSDTTRC20:
 		return strings.TrimSpace(order.OutTradeNo)
 	default:
 		if tradeNo := strings.TrimSpace(order.PaymentTradeNo); tradeNo != "" {
@@ -290,7 +290,8 @@ func (s *PaymentService) VerifyOrderByOutTradeNo(ctx context.Context, outTradeNo
 		return nil, infraerrors.Forbidden("FORBIDDEN", "no permission for this order")
 	}
 	// Only verify orders that are still pending or recently expired
-	if o.Status == OrderStatusPending || o.Status == OrderStatusExpired {
+	if canVerifyNativeOrPendingOrder(o) {
+		s.refreshTRC20Order(ctx, o)
 		result := s.reconcilePaid(ctx, o)
 		if result == checkPaidResultAlreadyPaid {
 			// Reload order to get updated status
@@ -306,6 +307,10 @@ func (s *PaymentService) VerifyOrderByOutTradeNo(ctx context.Context, outTradeNo
 // ReconcilePendingPaymentOrders actively checks recent pending Alipay and WeChat
 // orders so missed provider notifications do not wait until order expiry to fulfill.
 func (s *PaymentService) ReconcilePendingPaymentOrders(ctx context.Context) (int, error) {
+	cryptoRecovered, cryptoErr := s.reconcileTRC20Payments(ctx)
+	if cryptoErr != nil {
+		slog.Warn("TRC20 reconciliation will retry", "error", cryptoErr)
+	}
 	now := time.Now()
 	orders, err := s.entClient.PaymentOrder.Query().
 		Where(
@@ -329,7 +334,7 @@ func (s *PaymentService) ReconcilePendingPaymentOrders(ctx context.Context) (int
 		return 0, fmt.Errorf("query pending payment orders: %w", err)
 	}
 
-	recovered := 0
+	recovered := cryptoRecovered
 	for _, order := range orders {
 		if s.reconcilePaid(ctx, order) == checkPaidResultAlreadyPaid {
 			recovered++
@@ -464,7 +469,12 @@ func (s *PaymentService) createProviderFromInstance(ctx context.Context, inst *d
 	}
 
 	instID := strconv.FormatInt(int64(inst.ID), 10)
-	prov, err := createPaymentProviderFromInstance(inst.ProviderKey, instID, cfg)
+	var prov payment.Provider
+	if inst.ProviderKey == payment.TypeUSDTTRC20 {
+		prov, err = s.createRuntimePaymentProvider(inst.ProviderKey, instID, cfg)
+	} else {
+		prov, err = createPaymentProviderFromInstance(inst.ProviderKey, instID, cfg)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("create provider from instance: %w", err)
 	}

@@ -8,6 +8,7 @@ export interface ConfigFieldDef {
   key: string
   label: string
   sensitive: boolean
+  multiline?: boolean
   optional?: boolean
   clearable?: boolean
   defaultValue?: string
@@ -42,13 +43,14 @@ export const PROVIDER_SUPPORTED_TYPES: Record<string, string[]> = {
   wxpay: ['wxpay'],
   stripe: ['card', 'alipay', 'wxpay', 'link'],
   airwallex: ['airwallex'],
+  usdt_trc20: ['usdt_trc20'],
 }
 
 /** Available payment modes for EasyPay providers. */
 export const EASYPAY_PAYMENT_MODES = ['qrcode', 'popup'] as const
 
 /** Fixed display order for user-facing payment methods */
-export const METHOD_ORDER = ['alipay', 'alipay_direct', 'wxpay', 'wxpay_direct', 'stripe', 'airwallex'] as const
+export const METHOD_ORDER = ['alipay', 'alipay_direct', 'wxpay', 'wxpay_direct', 'stripe', 'airwallex', 'usdt_trc20'] as const
 
 export function isBuiltInAlipayMethod(type: string): boolean {
   return type === 'alipay' || type === 'alipay_direct'
@@ -125,6 +127,10 @@ export const PROVIDER_CALLBACK_PATHS: Record<string, CallbackPaths> = {
 
 /** Per-provider config fields (excludes notifyUrl/returnUrl which are handled separately). */
 export const PROVIDER_CONFIG_FIELDS: Record<string, ConfigFieldDef[]> = {
+  usdt_trc20: [
+    { key: 'addresses', label: '', sensitive: false, multiline: true, hintKey: 'admin.settings.payment.field_addressesHint' },
+    { key: 'trongridApiKey', label: '', sensitive: true, optional: true, hintKey: 'admin.settings.payment.field_trongridApiKeyHint' },
+  ],
   easypay: [
     { key: 'pid', label: 'PID', sensitive: false },
     { key: 'pkey', label: 'PKey', sensitive: true },

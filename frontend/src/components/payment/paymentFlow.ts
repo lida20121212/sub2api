@@ -1,4 +1,5 @@
 import type {
+  CryptoPayment,
   CreateOrderRequest,
   CreateOrderResult,
   MethodLimit,
@@ -6,6 +7,8 @@ import type {
   WechatJSAPIPayload,
   WechatOAuthInfo,
 } from '@/types/payment'
+
+import { normalizeCryptoPayment, CRYPTO_CONFIRMATION_POLL_WINDOW_MS } from './cryptoPayment'
 
 export const PAYMENT_RECOVERY_STORAGE_KEY = 'payment.recovery.current'
 
@@ -16,9 +19,10 @@ const VISIBLE_METHOD_ALIASES = {
   wxpay_direct: 'wxpay',
   stripe: 'stripe',
   airwallex: 'airwallex',
+  usdt_trc20: 'usdt_trc20',
 } as const
 
-export type VisiblePaymentMethod = 'alipay' | 'wxpay' | 'stripe' | 'airwallex'
+export type VisiblePaymentMethod = 'alipay' | 'wxpay' | 'stripe' | 'airwallex' | 'usdt_trc20'
 export type StripeVisibleMethod = 'alipay' | 'wechat_pay'
 export type PaymentLaunchKind =
   | 'qr_waiting'
@@ -32,6 +36,7 @@ export type PaymentLaunchKind =
   | 'unhandled'
 
 export interface PaymentRecoverySnapshot {
+  cryptoPayment?: CryptoPayment
   orderId: number
   amount: number
   qrCode: string
@@ -152,6 +157,7 @@ export function decidePaymentLaunch(
 ): PaymentLaunchDecision {
   const visibleMethod = normalizeVisibleMethod(context.visibleMethod) || context.visibleMethod
   const baseState = createPaymentRecoverySnapshot({
+    cryptoPayment: normalizeCryptoPayment(result.crypto_payment),
     orderId: result.order_id,
     amount: result.amount,
     qrCode: result.qr_code || '',
@@ -170,6 +176,14 @@ export function decidePaymentLaunch(
     resumeToken: result.resume_token || '',
     alipayMobilePrecreateDeepLink: result.alipay_mobile_precreate_deep_link === true,
   }, context.now)
+
+  if (result.crypto_payment) {
+    if (!baseState.cryptoPayment || context.orderType !== 'balance') {
+      return { kind: 'unhandled', paymentState: baseState, recovery: baseState }
+    }
+    const paymentState = { ...baseState, qrCode: baseState.cryptoPayment.address, payUrl: '' }
+    return { kind: 'qr_waiting', paymentState, recovery: paymentState }
+  }
 
   if (visibleMethod === 'airwallex' && baseState.clientSecret && baseState.intentId) {
     if (!context.airwallexRouteUrl) {
@@ -301,9 +315,11 @@ export function readPaymentRecoverySnapshot(
       return null
     }
 
+    const cryptoPayment = normalizeCryptoPayment(parsed.cryptoPayment)
+    if (parsed.cryptoPayment && !cryptoPayment) return null
     const now = options.now ?? Date.now()
     const expiresAt = Date.parse(parsed.expiresAt)
-    if (Number.isFinite(expiresAt) && expiresAt <= now) {
+    if (Number.isFinite(expiresAt) && expiresAt + (cryptoPayment ? CRYPTO_CONFIRMATION_POLL_WINDOW_MS : 0) <= now) {
       return null
     }
     if (options.resumeToken && parsed.resumeToken !== options.resumeToken) {
@@ -311,9 +327,10 @@ export function readPaymentRecoverySnapshot(
     }
 
     return {
+      ...(cryptoPayment ? { cryptoPayment, qrCode: cryptoPayment.address } : {}),
       orderId: parsed.orderId,
       amount: parsed.amount,
-      qrCode: parsed.qrCode,
+      qrCode: cryptoPayment?.address || parsed.qrCode,
       expiresAt: parsed.expiresAt,
       paymentType: parsed.paymentType,
       payUrl: parsed.payUrl,

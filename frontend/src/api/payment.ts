@@ -16,6 +16,7 @@ import type {
 import type { BasePaginationResponse } from '@/types'
 
 export interface PublicOrderVerifyResult {
+  is_native_crypto?: boolean
   out_trade_no: string
   status: string
   paid: boolean

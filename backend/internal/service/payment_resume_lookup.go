@@ -45,7 +45,8 @@ func (s *PaymentService) GetPublicOrderByResumeToken(ctx context.Context, token 
 	if claims.PaymentType != "" && NormalizeVisibleMethod(order.PaymentType) != NormalizeVisibleMethod(claims.PaymentType) {
 		return nil, invalidResumeTokenMatchError()
 	}
-	if order.Status == OrderStatusPending || order.Status == OrderStatusExpired {
+	if canVerifyNativeOrPendingOrder(order) {
+		s.refreshTRC20Order(ctx, order)
 		result := s.reconcilePaid(ctx, order)
 		if result == checkPaidResultAlreadyPaid {
 			order, err = s.entClient.PaymentOrder.Get(ctx, order.ID)

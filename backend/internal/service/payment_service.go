@@ -15,7 +15,6 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/paymentproviderinstance"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
-	"github.com/Wei-Shaw/sub2api/internal/payment/provider"
 )
 
 // --- Order Status Constants ---
@@ -88,6 +87,7 @@ type CreateOrderRequest struct {
 }
 
 type CreateOrderResponse struct {
+	CryptoPayment                 *payment.CryptoPaymentInfo      `json:"crypto_payment,omitempty"`
 	OrderID                       int64                           `json:"order_id"`
 	Amount                        float64                         `json:"amount"`
 	PayAmount                     float64                         `json:"pay_amount"`
@@ -252,7 +252,7 @@ func (s *PaymentService) loadProviders(ctx context.Context) {
 			cfg["paymentMode"] = inst.PaymentMode
 		}
 		instID := fmt.Sprintf("%d", inst.ID)
-		p, err := provider.CreateProvider(inst.ProviderKey, instID, cfg)
+		p, err := s.createRuntimePaymentProvider(inst.ProviderKey, instID, cfg)
 		if err != nil {
 			slog.Warn("[PaymentService] failed to create provider for instance", "instanceID", inst.ID, "key", inst.ProviderKey, "error", err)
 			continue

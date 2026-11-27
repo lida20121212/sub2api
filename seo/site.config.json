@@ -1,9 +1,9 @@
 {
-  "brandName": "API 接入站",
-  "siteUrl": "",
-  "consoleUrl": "http://177.3.42.194:8080/login",
-  "apiBaseUrl": "",
-  "pageTitle": "Claude API 中转接入与地址配置 - API 接入站",
+  "brandName": "桥路 API",
+  "siteUrl": "https://qiaoluapi.com",
+  "consoleUrl": "https://api.qiaoluapi.com/login",
+  "apiBaseUrl": "https://api.qiaoluapi.com",
+  "pageTitle": "Claude API 中转接入与地址配置 - 桥路 API",
   "description": "Claude API 中转接入说明：了解 Base URL、中转地址、API Key 与模型 ID 的配置方法，查看 cURL 请求示例，并核对输入、输出和缓存 Token 计费。",
   "pricingNote": "输入、输出与缓存分别计费；实际单价与倍率请登录控制台核对。",
   "contact": {

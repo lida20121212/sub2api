@@ -1,0 +1,8 @@
+dist/
+.check-tmp*/
+
+dist-preview/
+
+# The repository root ignores generic scripts directories.
+!/scripts/
+!/scripts/*.mjs

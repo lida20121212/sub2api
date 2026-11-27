@@ -1,0 +1,14 @@
+{
+  "name": "sub2api-independent-seo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Independent, zero-dependency Chinese SEO landing page",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:preview": "node scripts/build.mjs --preview",
+    "preview": "node scripts/preview.mjs",
+    "check": "node scripts/check.mjs"
+  }
+}

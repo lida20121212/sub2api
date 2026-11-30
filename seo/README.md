@@ -1,137 +1,113 @@
-# 独立 SEO 落地页
+# 桥路 API 独立静态站
 
-此目录是一个可单独部署的中文静态落地页，主目标为“Claude API 中转接入”，帮助访客解决接口地址、密钥与模型参数配置问题；Token 与缓存计费作为辅助内容。它与 Sub2API 控制台分开部署，按钮链接到控制台；不修改 Go 后端、Vue 前端、数据库或现有构建输出。
+本站向访客解释 Claude API 中转服务、Claude Code CLI 接入、Base URL 和 USDT TRC20 充值。正式域名为 `https://qiaoluapi.com`，注册与登录链接指向 `https://api.qiaoluapi.com`。公开文档无需登录，主程序与静态站独立部署。
 
-使用 Node.js 20 或更高版本，只有 Node 内建模块，**无需安装依赖**。不要运行主项目的 frontend 构建来发布本页面。
+构建仅使用 Node.js 20+ 内建模块，无需安装依赖。不要运行主项目 frontend 构建；不要修改主程序、数据库、pnpm lock 或 API 部署配置来发布本站。
 
-## 先看预览
+## 预览、检查与正式构建
 
-在本目录运行：
+在 `seo/` 中运行：
 
 ```bash
 node scripts/preview.mjs
 ```
 
-打开终端显示的 `http://127.0.0.1:4173/`。它会先重新生成预览文件，再启动只监听本机的静态服务；按 Ctrl+C 停止。换端口：
-
-```bash
-node scripts/preview.mjs --port 4174
-```
-
-只生成预览、不启动服务器：
+打开输出的 `http://127.0.0.1:4173/`，Ctrl+C 停止。可用 `--port 4174` 更换端口。服务支持文章目录的 `index.html`、目录尾斜线跳转及真实 404，仅监听本机。
 
 ```bash
 node scripts/build.mjs --preview
-```
-
-预览产物写入独立的 `dist-preview/`，不会覆盖正式 `dist/`。预览允许 `siteUrl` 留空或占位，HTML 固定为 `noindex, nofollow`，不生成 canonical、og:url 和 sitemap。robots 允许抓取，以便爬虫读取 noindex。预览不是访问权限控制；不要把敏感资料放入静态页面。修改源文件后，重新构建并刷新浏览器。
-
-可选命令别名（同样不需要 install）：`npm run preview`、`npm run build:preview`、`npm run build`、`npm run check`。现有 `frontend/` 继续遵守仓库的 pnpm 规范，本目录没有第三方依赖及 lock 文件。
-
-## 替换占位配置
-
-编辑 `site.config.json` 后重新构建。文本在构建时写入 HTML，正文不依赖 JavaScript 生成，浏览器禁用 JavaScript 仍能阅读。
-
-| 字段 | 作用 |
-| --- | --- |
-| `brandName` | 品牌名称；当前为“API 接入站”，请替换为自己的名称 |
-| `siteUrl` | 正式 HTTPS 域名，例如你的独立落地页域名；当前留空以防占位版本被误发布 |
-| `consoleUrl` | “前往控制台”等按钮链接；当前为已有站点的 `/login` |
-| `apiBaseUrl` | HTTPS API 基础地址，不包含 `/v1`、`/v1/messages`、query 或 hash；当前为空，参数对照和代码展示 `https://YOUR_API_HOST` 示例地址 |
-| `pageTitle` | 完整搜索标题；修改品牌时同时更新这里 |
-| `description` | 搜索描述和社交分享描述 |
-| `googleSiteVerification` | 可选 Search Console HTML 验证 token，只填 content 值，不填整段 meta；为空则不输出验证标签 |
-| `pricingNote` | 真实计费说明；有明确价格后再填写单价、单位及倍率 |
-| `contact.label` | 联系方式显示文字；当前为“联系方式待补充” |
-| `contact.href` | 联系链接，支持 HTTP/HTTPS、单个 `mailto:` 地址或 `tel:`；留空时仅显示文字，不制造虚假渠道 |
-
-**不要在配置、模板或静态文件里填写真实 API 密钥。** 请求示例使用 `API_KEY` 和 `MODEL_ID` 环境变量，实际调用前需核对控制台的模型、接口支持与参数。`apiBaseUrl` 若以 `/v1` 或 `/v1/messages` 结尾，构建会报错并提示改填基础地址，不会偷偷裁剪路径。此约定只服务于本页直接 HTTP 示例；其他客户端是否自行追加路径，应查该客户端的文档。API 基础地址仅接受 HTTPS；空值只产生示例，不会发送请求。
-
-当前控制台链接仍是用户提供的 HTTP IP 地址；正式运营前请为控制台配置域名和 HTTPS，然后更新 `consoleUrl`。落地页的 HTTPS 不会自动让另一个域名或 IP 上的控制台变成 HTTPS。
-
-需要修改正文或设计时：
-
-- `src/index.html`：静态正文、标题层级、FAQ、模板变量。
-- `assets/styles.css`：响应式样式；白底、靛蓝文字、钴蓝操作色，正文使用中文系统字体。
-- `assets/app.js`：复制请求示例与可访问反馈；无 API 请求和密钥输入表单。
-- `assets/favicon.svg`：独立通用图标，不使用 Sub2API 或 Anthropic 官方标识。
-
-## 正式构建
-
-先填写真实 `siteUrl`，再运行：
-
-```bash
 node scripts/check.mjs
 node scripts/build.mjs
 ```
 
-正式构建拒绝空域名、示例域名、IP、HTTP、凭据、子路径、query 和 hash。**只支持独立域名的根路径部署**；不能直接把文件放到 `/seo/` 子路径，因为资源、canonical 和 sitemap 均按根路径生成。
+预览写入 `dist-preview/`，所有页面固定 `noindex, nofollow`，不生成 canonical、og:url、JSON-LD 或 sitemap，robots 允许抓取以便读取 noindex。即使配置了正式域名，预览规则也不变，不会覆盖 `dist/`。预览不是权限控制，禁止存入真实密钥或私密信息。
 
-正式构建会生成：
+正式构建拒绝空域名、示例域名、IP、HTTP、凭据、子路径、query 和 hash，只支持独立 HTTPS 域名根路径部署。确认终端显示“正式构建完成”，再上传整个 `dist/` 的内容；构建失败后不要把旧文件当成本次成功产物。
+
+检查使用系统临时目录，不调用真实 API、不操作账号或付款。覆盖四页独立标题/描述/H1、canonical 与 og:url、精确 sitemap、首页与文章互链、跨页锚点、全部预览页隔离、注册与接口 URL 校验、HTML/JSON-LD/shell 转义、资源内容版本、代码复制面板及 JS 语法。命令别名为 `npm run preview`、`npm run build:preview`、`npm run check`、`npm run build`，均无需 install。
+
+## 配置与内容来源
+
+编辑 `site.config.json` 后重新构建：
+
+| 字段 | 当前用途 |
+| --- | --- |
+| `brandName` | 桥路 API，显示于导航、页脚和站点结构数据 |
+| `siteUrl` | `https://qiaoluapi.com`，生成规范 URL 和 sitemap |
+| `consoleUrl` | `https://api.qiaoluapi.com/login`，登录与控制台 CTA |
+| `registerUrl` | `https://api.qiaoluapi.com/register`，必须为无 query/hash 的 HTTPS URL；省略时从 console 的 origin 安全推导 `/register` |
+| `apiBaseUrl` | `https://api.qiaoluapi.com`，不带 `/v1`、`/v1/messages`、query 或 hash；不允许 HTTP |
+| `pageTitle` / `description` | 首页搜索及分享标题、描述；文章元信息在生成器页面清单中分别定义 |
+| `pricingNote` | 真实计费说明，不填未经确认的单价或倍率 |
+| `googleSiteVerification` | 可选 HTML 验证 token，只填 content 值；当前为空，可继续使用已验证的 Search Console 域名属性 |
+| `contact.label` / `contact.href` | href 为空时整项隐藏，不显示“待补充”；保留空 href，专属客服由充值后的控制台展示 |
+
+API 基础地址为空只会生成示例地址，不会发送请求；正式运营应配置真实地址。以 `/v1` 或 `/v1/messages` 结尾会明确报错，不会偷偷裁剪。PowerShell 与 bash 示例分别按 shell 字面量规则引用地址。CMD 仅直接插入由安全字符组成的 HTTPS 地址；遇可能特殊处理的字符时，会显示安全占位及解释，建议使用 PowerShell/bash。当前正式根地址可直接使用。
+
+所有正文在构建时写入 HTML，无 JavaScript 也可阅读。JS 只为每个代码块提供独立复制及状态反馈，不发 API 请求、不收集密钥。CSS/JS URL 带源文件 SHA-256 前 12 位查询版本，内容变化会生成新 URL，避免有缓存的浏览器为新 HTML 加载旧资源。
+
+- `src/layout.html`：共用 head、导航及页脚。
+- `src/index.html`：首页服务来源、注册→充值→创建 Key→CLI 流程、计费与 HTTP 示例。
+- `src/claude-code.html`：三种终端配置、同窗口重启、`/status` 与登录提示排查。
+- `src/base-url.html`：根地址、请求路径、客户端差异和最小 HTTP 请求。
+- `src/usdt-trc20-recharge.html`：充值面额、精确尾数、确认状态与异常处理。
+- `scripts/build.mjs`：页面路由清单、独立元信息、安全模板渲染及资源版本。
+- `assets/`：蓝白响应式样式、通用 favicon 和复制脚本。
+
+CLI 使用 `ANTHROPIC_AUTH_TOKEN`（Bearer），直接 HTTP 示例使用自定义 `API_KEY` 变量配合 `x-api-key`。不要让新手同时设置 CLI 的两个鉴权变量。终端语法与变量含义依据 Claude Code 官方[网关文档](https://code.claude.com/docs/en/llm-gateway-connect)和[环境变量文档](https://code.claude.com/docs/en/env-vars)；不声称测试了所有版本、扩展或客户端。模型 ID 始终为控制台取值占位，不编造模型名称。
+
+正文保留独立第三方、与 Anthropic 无隶属关系及 Claude Pro / Max 订阅账号转接事实。注册无赠送，USDT TRC20 最低面额为 10 USDT，费用和随机尾数以订单页为准；订单 `COMPLETED` 才算充值成功。不要把过去的小额测试付款当成正式最低面额。不要加入 TG 地址、真实密钥、付款地址/二维码或用户截图。
+
+## 产物与独立部署
 
 ```text
 dist/
   index.html
+  guides/
+    claude-code/index.html
+    base-url/index.html
+    usdt-trc20-recharge/index.html
+  assets/{styles.css,app.js,favicon.svg}
   robots.txt
   sitemap.xml
-  assets/
-    app.js
-    styles.css
-    favicon.svg
 ```
 
-正式 HTML 使用 `index, follow` 并包含与 `siteUrl` 一致的 canonical / og:url；robots 引用正式 sitemap。仅正式版本生成 WebSite JSON-LD，名称与可见品牌一致、URL 与 canonical 一致；不添加虚构产品、价格、评分或 FAQ 富摘要。预览不生成站点结构数据。预览写入 `dist-preview/`，仅清理预览目录中残留的 sitemap，不会修改正式 `dist/` 的 HTML、canonical 或 sitemap。构建只覆盖本工具的已知文件，不触碰主项目构建目录。
+四个规范 URL 均为 HTTPS 且带尾斜线，各自只有一个 title、description、H1、canonical 和 og:url。首页输出 WebSite JSON-LD，文章输出与可见面包屑一致的 BreadcrumbList；不加入虚构 FAQ、Product、Offer、作者、发布日期或评分。
 
-若正式构建失败，之前的 `dist/` 不会被当作新的成功产物。请确认终端显示“正式构建完成”，再部署整个 `dist/`。不要把预览版直接当正式版上传。
+仅上传正式 `dist/` 内容到独立静态根目录，不上传配置、脚本或仓库源码。部署必须保留文章目录结构。Caddy `file_server` 可直接服务目录 index；Nginx 使用 `deploy/nginx.example.conf`，先替换域名、证书路径与静态目录。规则 `try_files $uri $uri/ =404` 支持目录页面，未知路径返回真实 404，不能使用把所有 URL 回退首页的 SPA 规则。
 
-`node scripts/check.mjs` 使用临时目录验证正式与预览的索引差异、URL 验证、文本转义、shell URL 转义、静态资源、锚点及 JavaScript 语法；不修改你的配置，不调用上游 API，也不要求安装依赖。
+部署时先保留上一版本备份，再发布完整产物并核对四页和资源。上线后检查随机不存在路径仍为 404、无尾斜线文章跳转到对应目录；HTTP 和 www 如启用，应跳转到同一个 HTTPS 主域。无需修改 API 或控制台路由来承载文章。
 
-## 单独部署
-
-### 静态托管或 Nginx
-
-把正式构建后的 **`dist/` 内容**上传到站点根目录。只上传生成文件，不上传配置、脚本或仓库源码。
-
-`deploy/nginx.example.conf` 是独立 HTTPS 虚拟主机示例，需替换域名、证书路径和静态目录。先按你的运维流程签发证书，再检查并加载配置。本目录不自动申请证书或更改服务器。
-
-没有的路径必须返回真实 404。不要使用 `try_files $uri /index.html` 的 SPA 回退规则，否则不存在的 `sitemap.xml` 和页面也会返回首页。
-
-### Docker
-
-先填写正式配置，从 **seo 目录**构建镜像：
+Docker 仍为完全独立的静态构建与 Nginx 容器，从 `seo/` 运行：
 
 ```bash
 docker build -t sub2api-seo .
 docker run --rm -p 127.0.0.1:8081:80 sub2api-seo
 ```
 
-Dockerfile 在 Node 阶段生成正式页面，然后只把产物复制进 Nginx 镜像。默认占位配置会使镜像构建失败，需要先补正式域名。容器监听 HTTP 80；由你已有的 HTTPS 反向代理接入并绑定与 `siteUrl` 一致的公开域名，不要把 API 或控制台反向代理规则塞进这个静态容器。
+Dockerfile 在 Node 阶段生成正式产物，只把生成结果复制进 Nginx。`deploy/nginx-container.conf` 同样支持目录 index 和真实 404；容器 HTTP 80 由独立 HTTPS 入口代理，公开域名与 `siteUrl` 一致。不要将主程序代理或数据库配置放入静态容器。生成目录在 git 中忽略，发布前重新构建。
 
-容器配置 `deploy/nginx-container.conf` 仅服务静态文件和真实 404，不使用 SPA 回退。
+## 搜索意图与页面映射
 
-## 关键词目标与页面位置
+以下是根据真实使用问题拟定的内容方向，没有 Keyword Planner 搜索量或已验证排名数据。三个指南分别解决终端、地址、付款问题，不批量生成同义关键词薄页。
 
-以下是根据本页能够实际回答的问题选出的候选目标，不是已经验证的“容易上首页”关键词。尚无 Keyword Planner 或 Google Search Console 的搜索量、竞争度与转化数据；搜索结果中仍可能有官方文档、教程平台与成熟站点参与竞争。
-
-| 类别 | 候选搜索意图 | 当前承接位置 |
+| 页面 | 主要问题 / 候选查询 | 内容边界 |
 | --- | --- | --- |
-| 主目标 | Claude API 中转接入 | title、H1 与接入正文，保持一个明确主题 |
-| 支持长尾 | Claude API 中转地址怎么填、地址是否带 /v1 | `/#access` 参数对照、`/#faq` 地址问题 |
-| 支持长尾 | API Key / Base URL 配置、服务密钥与模型 ID | `/#access` 参数说明、`/#example` cURL 示例 |
-| 辅助问题 | Claude API Token 计费、缓存费用怎么核对 | `/#pricing`、`/#faq` 计量核对，不虚构公开单价 |
-| 后续独立文章 | 某个实际客户端的 Base URL 差异、具体请求报错与排查记录 | 有真实版本、复现步骤和验证结果后再写；当前不批量新建近义页面 |
-| 暂不重点争取 | Claude、Claude 官网、登录、免费、最低价等泛词或承诺词 | 不能依赖品牌导航流量证明获客；价格词需先有真实公开价格和条件 |
+| `/` | Claude API 中转、Claude Code 中转接入、桥路 API | 服务来源、注册与充值顺序、公开文档入口及计费核对 |
+| `/guides/claude-code/` | Claude Code 中转配置、PowerShell 环境变量、Not logged in | 三种终端的真实写法、继承与重启、`/status`、鉴权和配置来源排查 |
+| `/guides/base-url/` | Claude API Base URL 怎么填、地址要不要带 /v1、/v1/messages | 根地址与完整路径、不同客户端追加规则、最小请求与响应定位 |
+| `/guides/usdt-trc20-recharge/` | 桥路 API USDT TRC20 充值、随机尾数、充值未到账 | 本站最低面额与订单要求、二维码只含地址、完成状态、过期与避免重复付款 |
 
-页面以可读的静态内容覆盖意图，不设置 `meta keywords`，不使用关键词密度公式、隐藏文字或重复关键词页。标题不等于排名承诺；不因没有验证过的客户端兼容性而扩展对应流量词。
-## Google 上线检查
+自然使用问题中的词语，不设置 meta keywords，不使用关键词密度公式、隐藏文字、站群或批量同义页面。标题和内容不能保证首页、收录时点或获客量。缺少公开真实价格时，不争取“最低价”“免费”等承诺词；不虚构速度、可用率、授权或全客户端兼容。
 
-1. 确认正式域名公开可访问，无需登录，首页响应为 HTTP 200，移动端能正常阅读。
-2. 核对 HTML 中唯一 H1、title、description、canonical，以及 `/robots.txt`、`/sitemap.xml` 的域名一致；确认正式版没有 noindex 或响应头 `X-Robots-Tag: noindex`。
-3. 在 Google Search Console 验证正式域名。可使用 DNS 验证；若选 HTML 标签方式，把 token 填入 `googleSiteVerification` 并重新正式构建。提交 `/sitemap.xml`，使用网址检查查看抓取与索引状态。
-4. 在 Search Console 的搜索效果中查看本页的查询词、展示、点击和平均排名，区分品牌词与非品牌问题词；结合实际控制台跳转和付费情况判断内容是否带来有效访客。获得真实查询数据后再调整文案，或扩充有实际内容的接入文档与故障说明。
+## Google Search Console 上线检查
 
-页面不承诺收录、排名时间或获客量。独立落地页只能让服务信息更清楚，无法改变上游订阅授权、额度或可用性。当前正文如实保留“Pro/Max 订阅账号转接”和独立第三方关系；请勿改写成未获得的“官方授权”“永久可用”或未经验证的兼容性承诺。
+当前 `qiaoluapi.com` 的域名属性已验证；若账号或域名更换，再按 Search Console 指引验证，无需为了 DNS 验证填写 HTML token。
 
-## 目录边界
+1. 发布后逐一打开四个规范 URL，确认 200、完整静态正文、移动端导航和代码横向滚动正常；禁用 JS 仍能阅读。检查随机不存在路径返回 404。
+2. 对照源 HTML 的独立 title、description、H1、canonical、og:url。正式页面与响应头不能有 noindex；资源版本应与本次构建一致。
+3. 检查 `https://qiaoluapi.com/robots.txt` 引用正式 sitemap，`https://qiaoluapi.com/sitemap.xml` 只列四个规范 URL。不要部署 `dist-preview/`，不要把后台登录或注册页面加入该 sitemap。
+4. 在已验证的域名属性中提交 sitemap；若已提交，则重新查看读取状态。对首页和三篇文章分别使用网址检查，核对抓取、Google 选择的规范 URL 和索引状态；必要时按界面申请编入索引。这不是排名保证。
+5. Search Console 数据尚在处理中时，不推断零展示或优化成效。后续查看页面与查询词的展示、点击、点击率和平均排名，区分品牌查询与非品牌问题查询；再根据实际问题完善正文。点击控制台与真实付费可另行评估，但本站当前不内置追踪脚本，也不把充值视作 SEO 效果的既有数据。
 
-此实现只写入 `seo/`。构建与预览不会调用 `frontend/` 的 Vite、不会清空 `backend/internal/web/dist/`、不会修改主项目 lock 文件。生成目录 `dist/` 与 `dist-preview/` 不提交仓库，部署前按实际配置重新生成即可。
+本目录的工作不包含发送推广消息、自动发帖、外链购买或排名承诺。只有获得真实查询、明确新问题与可核查答案后，再增加有实质内容的新文档。

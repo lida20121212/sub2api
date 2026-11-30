@@ -2,6 +2,7 @@ import { readFile, writeFile, mkdir, copyFile, rm } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isIP } from 'node:net';
+import { createHash } from 'node:crypto';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const textKeys = ['brandName', 'pageTitle', 'description', 'pricingNote'];
@@ -23,6 +24,9 @@ export function validateConfig(input, preview = false) {
   for (const key of textKeys) config[key] = cleanText(input[key], key);
   config.googleSiteVerification = input.googleSiteVerification === undefined || input.googleSiteVerification === '' ? '' : cleanText(input.googleSiteVerification, 'googleSiteVerification');
   config.consoleUrl = webUrl(input.consoleUrl, 'consoleUrl').href;
+  const register = webUrl(input.registerUrl ?? new URL('/register', config.consoleUrl).href, 'registerUrl', true);
+  if (register.search || register.hash) throw new Error('registerUrl 不能含 query 或 hash。');
+  config.registerUrl = register.href;
   config.apiBaseUrl = '';
   if (input.apiBaseUrl !== '') {
     const api = webUrl(input.apiBaseUrl, 'apiBaseUrl', true);
@@ -52,12 +56,29 @@ export function validateConfig(input, preview = false) {
 
 export const defaultOutputDirectory = (preview, base = root) => join(base, preview ? 'dist-preview' : 'dist');
 
+export const pages = [
+  { path: '/', template: 'index.html', label: '首页' },
+  { path: '/guides/claude-code/', template: 'claude-code.html', label: 'Claude Code 配置', title: 'Claude Code 中转配置与 Not logged in 排查', description: '按 Windows PowerShell、CMD 或 bash 设置 Claude Code 的 Base URL 与鉴权变量，从同一终端重启，用 /status 核对配置并排查 Not logged in。', summary: '按终端选择环境变量写法，核对 /status 与登录提示。' },
+  { path: '/guides/base-url/', template: 'base-url.html', label: 'Base URL 与 HTTP 请求', title: 'Claude API Base URL 怎么填：根地址与 /v1/messages', description: '分清 Claude API 根地址、Base URL 与 /v1/messages 完整路径，了解客户端追加路径的差异，用最小 cURL 请求检查密钥、模型 ID 和响应。', summary: '分清根地址与请求路径，发送一条最小 HTTP 请求。' },
+  { path: '/guides/usdt-trc20-recharge/', template: 'usdt-trc20-recharge.html', label: 'USDT TRC20 充值', title: 'USDT TRC20 充值指南：最低面额、随机尾数与到账状态', description: '桥路 API 的 USDT TRC20 充值最低面额为 10 USDT。了解订单精确金额、随机尾数、地址二维码、COMPLETED 状态及过期或已付款未到账的核查步骤。', summary: '核对网络、精确金额与订单状态，避免重复支付。' }
+];
+
+const shellQuote = value => "'" + value.replace(/'/gu, "'\\''") + "'";
+const powershellQuote = value => "'" + value.replace(/'/gu, "''") + "'";
+const serializeJson = value => JSON.stringify(value).replace(/[<\u2028\u2029]/gu, character => String.fromCharCode(92) + 'u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
+const render = (template, values) => template.replace(/\{\{([a-zA-Z]+)\}\}/gu, (_, key) => {
+  if (!(key in values)) throw new Error(`未知模板变量：${key}`);
+  return values[key];
+});
+const cards = list => `<div class="guide-grid">${list.map(page => `<a class="guide-card" href="${page.path}"><h3>${escapeHtml(page.label)}</h3><p>${escapeHtml(page.summary)}</p><span class="text-link">阅读指南</span></a>`).join('')}</div>`;
+const codePanel = (label, code) => `<div class="code-panel"><div class="code-toolbar"><span class="mono">${escapeHtml(label)}</span><button type="button" data-copy>复制示例</button></div><pre tabindex="0" aria-label="${escapeHtml(label)} 配置示例"><code>${escapeHtml(code)}</code></pre><div class="code-footer"><span>先替换示例参数</span><span class="copy-status" role="status" aria-live="polite"></span></div></div>`;
+
 export async function buildSite({ configPath = join(root, 'site.config.json'), outputDir, preview = false } = {}) {
   outputDir ??= defaultOutputDirectory(preview);
   const config = validateConfig(JSON.parse(await readFile(configPath, 'utf8')), preview);
-  const template = await readFile(join(root, 'src', 'index.html'), 'utf8');
+  const layout = await readFile(join(root, 'src', 'layout.html'), 'utf8');
+  const assetVersions = Object.fromEntries(await Promise.all(['styles.css', 'app.js'].map(async file => [file, createHash('sha256').update(await readFile(join(root, 'assets', file))).digest('hex').slice(0, 12)])));
   const apiOrigin = config.apiBaseUrl || 'https://YOUR_API_HOST';
-  const shellQuote = value => "'" + value.replace(/'/gu, "'\\''") + "'";
   const snippet = [
     "export API_KEY='替换为你的服务密钥'",
     "export MODEL_ID='替换为控制台可用的模型 ID'",
@@ -74,26 +95,40 @@ export async function buildSite({ configPath = join(root, 'site.config.json'), o
     '}',
     'JSON'
   ].join('\n');
-  const canonical = preview ? '' : `<link rel="canonical" href="${escapeHtml(config.siteUrl)}/">\n  <meta property="og:url" content="${escapeHtml(config.siteUrl)}/">`;
   const verification = config.googleSiteVerification ? `<meta name="google-site-verification" content="${escapeHtml(config.googleSiteVerification)}">` : '';
-  const website = preview ? null : { '@context': 'https://schema.org', '@type': 'WebSite', name: config.brandName, url: `${config.siteUrl}/`, inLanguage: 'zh-CN' };
-  const serializedWebsite = website ? JSON.stringify(website).replace(/[<\u2028\u2029]/gu, character => String.fromCharCode(92) + 'u' + character.charCodeAt(0).toString(16).padStart(4, '0')) : '';
-  const structuredData = website ? `<script type="application/ld+json">${serializedWebsite}</script>` : '';
-  const contactMarkup = config.contact.href ? `<a href="${escapeHtml(config.contact.href)}">${escapeHtml(config.contact.label)}</a>` : `<span>${escapeHtml(config.contact.label)}</span>`;
+  const contactMarkup = config.contact.href ? `<a href="${escapeHtml(config.contact.href)}">${escapeHtml(config.contact.label)}</a>` : '';
   const values = Object.fromEntries(textKeys.map(key => [key, escapeHtml(config[key])]));
-  Object.assign(values, { consoleUrl: escapeHtml(config.consoleUrl), contactMarkup, canonical, verification, structuredData, apiBaseExample: escapeHtml(apiOrigin), apiBaseLabel: config.apiBaseUrl ? '已配置的基础地址' : '示例地址，需替换', robots: preview ? 'noindex, nofollow' : 'index, follow', snippet: escapeHtml(snippet), exampleLabel: config.apiBaseUrl ? '请求结构示例' : '示例地址 · 请先替换为 HTTPS 接口地址', previewNotice: preview ? '<div class="preview-notice" role="note">页面预览 · 品牌、域名、价格与联系方式可替换；此版本不参与搜索收录。</div>' : '' });
-  const html = template.replace(/\{\{([a-zA-Z]+)\}\}/gu, (_, key) => {
-    if (!(key in values)) throw new Error(`未知模板变量：${key}`);
-    return values[key];
-  });
-  if (/\{\{[a-zA-Z]+\}\}/u.test(html)) throw new Error('模板变量未完全替换。');
+  const credentials = "YOUR_API_KEY_FROM_CONSOLE";
+  const model = "YOUR_MODEL_ID_FROM_CONSOLE";
+  // CMD expansion depends on shell options; only insert a URL with literal-safe characters.
+  // Other valid URL forms remain supported in the HTTP, bash and PowerShell examples.
+  const cmdSafe = /^https:\/\/[a-z\d.-]+(?::\d+)?(?:\/[a-z\d._~/-]*)?$/iu.test(apiOrigin);
+  const cmdBase = cmdSafe ? apiOrigin : 'https://YOUR_API_HOST';
+  const powershell = ["Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue", `$env:ANTHROPIC_BASE_URL = ${powershellQuote(apiOrigin)}`, `$env:ANTHROPIC_AUTH_TOKEN = '${credentials}'`, `$env:ANTHROPIC_MODEL = '${model}'`, 'claude'].join('\n');
+  const cmd = ['set "ANTHROPIC_API_KEY="', `set "ANTHROPIC_BASE_URL=${cmdBase}"`, `set "ANTHROPIC_AUTH_TOKEN=${credentials}"`, `set "ANTHROPIC_MODEL=${model}"`, 'claude'].join('\n');
+  const bash = ['unset ANTHROPIC_API_KEY', `export ANTHROPIC_BASE_URL=${shellQuote(apiOrigin)}`, `export ANTHROPIC_AUTH_TOKEN='${credentials}'`, `export ANTHROPIC_MODEL='${model}'`, 'claude'].join('\n');
+  Object.assign(values, { consoleUrl: escapeHtml(config.consoleUrl), registerUrl: escapeHtml(config.registerUrl), stylesUrl: `/assets/styles.css?v=${assetVersions['styles.css']}`, appUrl: `/assets/app.js?v=${assetVersions['app.js']}`, contactMarkup, verification, apiBaseExample: escapeHtml(apiOrigin), apiBaseLabel: config.apiBaseUrl ? '已配置的基础地址' : '示例地址，需替换', robots: preview ? 'noindex, nofollow' : 'index, follow', snippet: escapeHtml(snippet), httpCode: codePanel('cURL / bash', snippet), powershellCode: codePanel('Windows PowerShell', powershell), cmdCode: codePanel('Windows CMD', cmd), bashCode: codePanel('bash / zsh', bash), guideCards: cards(pages.slice(1)), exampleLabel: config.apiBaseUrl ? '请求结构示例' : '示例地址 · 请先替换为 HTTPS 接口地址', previewNotice: preview ? '<div class="preview-notice" role="note">页面预览 · 此版本不参与搜索收录。</div>' : '' });
+  values.cmdFallbackNote = cmdSafe ? '' : '<p class="article-note">当前配置的地址含 CMD 可能特殊处理的字符，此 CMD 片段未直接插入该地址，改用占位值。请优先选择上面的 PowerShell 或下面的 bash 示例；不要未经核对运行占位地址。</p>';
+  // Render every page before writing, so an unknown template cannot leave a half-rendered build.
+  const renderedPages = await Promise.all(pages.map(async page => {
+    const address = config.siteUrl + page.path;
+    const canonical = preview ? '' : `<link rel="canonical" href="${escapeHtml(address)}">\n  <meta property="og:url" content="${escapeHtml(address)}">`;
+    const schema = page.path === '/' ? { '@context': 'https://schema.org', '@type': 'WebSite', name: config.brandName, url: address, inLanguage: 'zh-CN' } : { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: '首页', item: config.siteUrl + '/' }, { '@type': 'ListItem', position: 2, name: page.label, item: address }] };
+    const pageValues = { ...values, pageTitle: page.title ? escapeHtml(`${page.title} - ${config.brandName}`) : values.pageTitle, description: page.description ? escapeHtml(page.description) : values.description, canonical, structuredData: preview ? '' : `<script type="application/ld+json">${serializeJson(schema)}</script>`, breadcrumbs: `<nav class="breadcrumbs" aria-label="面包屑"><ol><li><a href="/">首页</a></li><li aria-current="page">${escapeHtml(page.label)}</li></ol></nav>`, relatedGuides: `<section class="related-guides" aria-labelledby="related-title"><h2 id="related-title">继续阅读</h2>${cards(pages.slice(1).filter(related => related.path !== page.path))}<p><a href="/">返回首页：服务来源、开始使用与计费说明</a></p></section>` };
+    const content = render(await readFile(join(root, 'src', page.template), 'utf8'), pageValues);
+    return { path: page.path, html: render(layout, { ...pageValues, content }) };
+  }));
   await mkdir(join(outputDir, 'assets'), { recursive: true });
-  await writeFile(join(outputDir, 'index.html'), html);
+  for (const page of renderedPages) {
+    const directory = join(outputDir, page.path.slice(1));
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, 'index.html'), page.html);
+  }
   for (const asset of ['styles.css', 'app.js', 'favicon.svg']) await copyFile(join(root, 'assets', asset), join(outputDir, 'assets', asset));
   await writeFile(join(outputDir, 'robots.txt'), preview ? 'User-agent: *\nAllow: /\n' : `User-agent: *\nAllow: /\nSitemap: ${config.siteUrl}/sitemap.xml\n`);
   if (preview) await rm(join(outputDir, 'sitemap.xml'), { force: true });
-  else await writeFile(join(outputDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${escapeHtml(config.siteUrl)}/</loc></url></urlset>\n`);
-  return { outputDir, preview, siteUrl: config.siteUrl };
+  else await writeFile(join(outputDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(page => `  <url><loc>${escapeHtml(config.siteUrl + page.path)}</loc></url>`).join('\n')}\n</urlset>\n`);
+  return { outputDir, preview, siteUrl: config.siteUrl, pageCount: pages.length };
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
@@ -101,6 +136,6 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     const flags = process.argv.slice(2);
     if (flags.some(flag => flag !== '--preview')) throw new Error('仅支持 --preview 参数。');
     const result = await buildSite({ preview: flags.includes('--preview') });
-    console.log(`${result.preview ? '预览构建完成（noindex）' : '正式构建完成'}：${result.outputDir}`);
+    console.log(`${result.preview ? '预览构建完成（noindex）' : '正式构建完成'}：${result.outputDir}（${result.pageCount} 页）`);
   } catch (error) { console.error(`构建失败：${error.message}`); process.exitCode = 1; }
 }

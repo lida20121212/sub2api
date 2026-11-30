@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { resolve, join, extname, sep } from 'node:path';
 import { buildSite, root } from './build.mjs';
 
@@ -24,8 +24,16 @@ const server = createServer(async (request, response) => {
   if (!['GET', 'HEAD'].includes(request.method)) { response.writeHead(405, { Allow: 'GET, HEAD' }); response.end(); return; }
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname);
-    const file = resolve(directory, `.${pathname === '/' ? '/index.html' : pathname}`);
-    if (!file.startsWith(directory + sep)) throw new Error('Invalid path');
+    let file = resolve(directory, `.${pathname}`);
+    if (file !== directory && !file.startsWith(directory + sep)) throw new Error('Invalid path');
+    if ((await stat(file)).isDirectory()) {
+      if (!pathname.endsWith('/')) {
+        response.writeHead(301, { Location: encodeURI(pathname + '/') });
+        response.end();
+        return;
+      }
+      file = join(file, 'index.html');
+    }
     const data = await readFile(file);
     response.writeHead(200, { 'Content-Type': contentTypes[extname(file)] || 'application/octet-stream' });
     response.end(request.method === 'HEAD' ? undefined : data);

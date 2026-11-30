@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdtemp, rm, access } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { buildSite, validateConfig, defaultOutputDirectory, root } from './build.mjs';
 
 const fixture = JSON.parse(await readFile(join(root, 'site.config.json'), 'utf8'));
@@ -12,6 +13,9 @@ const configPath = join(temp, 'config.json');
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks++; };
 const reject = (changes, preview = false) => { assert.throws(() => validateConfig({ ...fixture, ...changes }, preview)); checks++; };
+const routes = ['/', '/guides/claude-code/', '/guides/base-url/', '/guides/usdt-trc20-recharge/'];
+const pageFile = (directory, route) => join(directory, route.slice(1), 'index.html');
+const decodeHtml = value => value.replace(/&#39;/gu, "'").replace(/&quot;/gu, '"').replace(/&lt;/gu, '<').replace(/&gt;/gu, '>').replace(/&amp;/gu, '&');
 try {
   const real = { ...fixture, siteUrl: 'https://landing.sub2api-demo.dev', apiBaseUrl: 'https://api.sub2api-demo.dev' };
   await writeFile(configPath, JSON.stringify(real));
@@ -22,9 +26,11 @@ try {
   await buildSite({ configPath, outputDir: productionDirectory });
   const beforeIndex = await readFile(join(productionDirectory, 'index.html'), 'utf8');
   const beforeSitemap = await readFile(join(productionDirectory, 'sitemap.xml'), 'utf8');
+  const beforeArticles = await Promise.all(routes.slice(1).map(route => readFile(pageFile(productionDirectory, route), 'utf8')));
   await buildSite({ configPath, outputDir: previewDirectory, preview: true });
   check((await readFile(join(productionDirectory, 'index.html'), 'utf8')) === beforeIndex && beforeIndex.includes('rel="canonical"'), '预览构建不能修改正式 HTML 与 canonical');
   check((await readFile(join(productionDirectory, 'sitemap.xml'), 'utf8')) === beforeSitemap, '预览构建不能删除或修改正式 sitemap');
+  for (const [index, route] of routes.slice(1).entries()) check((await readFile(pageFile(productionDirectory, route), 'utf8')) === beforeArticles[index], `预览不能改写正式文章：${route}`);
   const html = await readFile(join(output, 'index.html'), 'utf8');
   const robots = await readFile(join(output, 'robots.txt'), 'utf8');
   const sitemap = await readFile(join(output, 'sitemap.xml'), 'utf8');
@@ -33,6 +39,41 @@ try {
   check(html.includes('property="og:url" content="https://landing.sub2api-demo.dev/"'), 'OG 地址必须匹配 canonical');
   check(robots.includes('Sitemap: https://landing.sub2api-demo.dev/sitemap.xml'), 'robots 必须引用正式 sitemap');
   check(sitemap.includes('<loc>https://landing.sub2api-demo.dev/</loc>'), 'sitemap 必须匹配 canonical');
+  assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/gu)].map(match => match[1]), routes.map(route => real.siteUrl + route)); checks++;
+  const documents = new Map(await Promise.all(routes.map(async route => [route, await readFile(pageFile(output, route), 'utf8')])));
+  const titles = new Set();
+  const descriptions = new Set();
+  const headings = new Set();
+  for (const [route, document] of documents) {
+    const title = document.match(/<title>([^<]+)<\/title>/u)?.[1];
+    const description = document.match(/<meta name="description" content="([^"]+)">/u)?.[1];
+    const headingMatches = [...document.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gu)];
+    check(Boolean(title) && Boolean(description) && headingMatches.length === 1, `每页需要标题、描述及唯一 H1：${route}`);
+    titles.add(title); descriptions.add(description); headings.add(headingMatches[0][1]);
+    check((document.match(/rel="canonical"/gu) || []).length === 1 && document.includes(`rel="canonical" href="${real.siteUrl + route}"`), `规范地址应精确匹配尾斜线页面：${route}`);
+    check(document.includes(`property="og:url" content="${real.siteUrl + route}"`) && document.includes('content="index, follow"'), `每页 OG 与索引属性：${route}`);
+    check(!/\{\{[a-zA-Z]+\}\}/u.test(document), `模板必须完整渲染：${route}`);
+    check(!document.includes('联系方式待补充') && !document.includes('>联系客服</a>') && !document.includes('t.me/'), `空联系渠道不得输出占位或 TG 地址：${route}`);
+    const ids = [...document.matchAll(/\bid="([^"]+)"/gu)].map(match => match[1]);
+    check(new Set(ids).size === ids.length, `页面 id 不得重复：${route}`);
+    const schema = JSON.parse(document.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/u)[1]);
+    check(route === '/' ? schema['@type'] === 'WebSite' : schema['@type'] === 'BreadcrumbList' && schema.itemListElement.at(-1).item === real.siteUrl + route, `结构数据仅描述站点或可见面包屑：${route}`);
+    for (const [, rawLink] of document.matchAll(/(?:href|src)="([^"]+)"/gu)) {
+      const link = decodeHtml(rawLink);
+      if (!link.startsWith('/') && !link.startsWith('#')) continue;
+      const destination = new URL(link, real.siteUrl + route);
+      const targetRoute = destination.pathname;
+      if (targetRoute.startsWith('/assets/')) { await access(join(output, targetRoute.slice(1))); checks++; continue; }
+      check(documents.has(targetRoute), `站内链接必须指向已生成的规范页面：${route} → ${link}`);
+      if (destination.hash) check(documents.get(targetRoute).includes(`id="${destination.hash.slice(1)}"`), `跨页或当前页锚点必须存在：${route} → ${link}`);
+    }
+    for (const other of routes.filter(value => value !== route)) check(document.includes(`href="${other}"`), `首页、文章与相关文章需要互链：${route} → ${other}`);
+    const codeBlocks = (document.match(/<pre\b/gu) || []).length;
+    check((document.match(/data-copy/gu) || []).length === codeBlocks && (document.match(/role="status"/gu) || []).length === codeBlocks, `每段代码都有自己的复制按钮和反馈：${route}`);
+  }
+  check(titles.size === 4 && descriptions.size === 4 && headings.size === 4, '四个页面的标题、描述及 H1 必须各自唯一');
+  check(documents.get('/guides/claude-code/').includes('ANTHROPIC_AUTH_TOKEN') && documents.get('/guides/claude-code/').includes('Remove-Item Env:ANTHROPIC_API_KEY') && documents.get('/guides/claude-code/').includes('set &quot;ANTHROPIC_API_KEY=&quot;') && documents.get('/guides/claude-code/').includes('unset ANTHROPIC_API_KEY'), 'CLI 示例只选 AUTH_TOKEN，并清理当前终端的旧 API_KEY');
+  check(html.includes(`href="${fixture.registerUrl}"`) && html.includes('注册不赠送余额') && html.includes('10 USDT') && html.includes('COMPLETED'), '首页使用真实注册入口与充值条件');
   check((html.match(/<h1\b/gu) || []).length === 1, '只保留一个 H1');
   check(html.includes('lang="zh-CN"') && html.includes('<meta name="description"'), '语言与描述必须存在');
   check(html.includes('Claude Pro / Max') && html.includes('与 Anthropic 无隶属关系'), '保留真实服务边界');
@@ -47,7 +88,11 @@ try {
   const localLinks = [...html.matchAll(/(?:href|src)="([^"]+)"/gu)].map(match => match[1]);
   for (const link of localLinks) {
     if (link.startsWith('#') && link !== '#') check(ids.has(link.slice(1)), `内部锚点不存在：${link}`);
-    if (link.startsWith('/assets/')) { await access(join(output, link.slice(1))); checks++; }
+    if (link.startsWith('/assets/')) { await access(join(output, new URL(link, real.siteUrl).pathname.slice(1))); checks++; }
+  }
+  for (const file of ['styles.css', 'app.js']) {
+    const digest = createHash('sha256').update(await readFile(join(output, 'assets', file))).digest('hex').slice(0, 12);
+    for (const [route, document] of documents) check(document.includes(`/assets/${file}?v=${digest}`), `资源版本必须匹配实际内容并覆盖每页：${route} ${file}`);
   }
   check(html.includes('  --data @- &lt;&lt;JSON') && html.includes('&quot;model&quot;: &quot;${MODEL_ID}&quot;'), 'cURL JSON 必须保留 shell 环境变量和 here-document');
   check(html.includes('https://api.sub2api-demo.dev/v1/messages'), '请求地址必须来自 HTTPS 配置');
@@ -59,9 +104,15 @@ try {
   check(!preview.includes('rel="canonical"') && !preview.includes('property="og:url"'), '预览不能生成 canonical 或 og:url');
   check(!(await readFile(join(output, 'robots.txt'), 'utf8')).includes('Disallow: /'), '预览 robots 不阻止读取 noindex');
   await assert.rejects(access(join(output, 'sitemap.xml'))); checks++;
+  for (const route of routes) {
+    const previewDocument = await readFile(pageFile(previewDirectory, route), 'utf8');
+    check(previewDocument.includes('content="noindex, nofollow"') && !previewDocument.includes('rel="canonical"') && !previewDocument.includes('property="og:url"') && !previewDocument.includes('application/ld+json'), `所有预览页面必须排除索引与正式元数据：${route}`);
+  }
   reject({ siteUrl: '' });
   for (const siteUrl of ['http://landing.sub2api-demo.dev', 'https://example.com', 'https://sub.example.org', 'https://landing.test', 'https://127.0.0.1', 'https://localhost', 'https://YOUR_DOMAIN.com', 'https://name:pass@landing.sub2api-demo.dev', 'https://landing.sub2api-demo.dev/seo/', 'https://landing.sub2api-demo.dev/?q=1', 'https://landing.sub2api-demo.dev/#x']) reject({ siteUrl });
   for (const consoleUrl of ['javascript:alert(1)', 'data:text/html,x', 'https://name:pass@console.sub2api-demo.dev', 'https://console.sub2api-demo.dev/\n']) reject({ consoleUrl }, true);
+  for (const registerUrl of ['javascript:alert(1)', 'http://console.sub2api-demo.dev/register', 'https://name:pass@console.sub2api-demo.dev/register', 'https://console.sub2api-demo.dev/register?q=1', 'https://console.sub2api-demo.dev/register#x', 'https://console.sub2api-demo.dev/register\n']) reject({ registerUrl }, true);
+  check(validateConfig({ ...real, registerUrl: undefined, consoleUrl: 'https://console.sub2api-demo.dev/login' }).registerUrl === 'https://console.sub2api-demo.dev/register', '未配置注册入口时安全地从控制台 origin 推导 /register');
   reject({ apiBaseUrl: 'http://api.sub2api-demo.dev' }, true);
   reject({ apiBaseUrl: 'https://api.sub2api-demo.dev/v1/' }, true);
   reject({ apiBaseUrl: 'https://api.sub2api-demo.dev/v1/messages' }, true);
@@ -75,6 +126,14 @@ try {
   check(escaped.includes('&lt;script&gt;') && escaped.includes('&lt;img'), '转义后仍保留原文');
   const rawCode = escaped.match(/<code id="request-code">([\s\S]*?)<\/code>/u)[1].replace(/&#39;/gu, "'").replace(/&quot;/gu, '"').replace(/&lt;/gu, '<').replace(/&gt;/gu, '>').replace(/&amp;/gu, '&');
   check(rawCode.includes("path'\\''quoted/v1/messages'"), 'API URL 中单引号必须按 shell 规则转义');
+  const escapedCli = await readFile(pageFile(output, '/guides/claude-code/'), 'utf8');
+  check(decodeHtml(escapedCli).includes("$env:ANTHROPIC_BASE_URL = 'https://api.sub2api-demo.dev/path''quoted'"), 'PowerShell 地址必须使用单引号并将内部单引号加倍');
+  check(decodeHtml(escapedCli).includes("export ANTHROPIC_BASE_URL='https://api.sub2api-demo.dev/path'\\''quoted'"), 'bash CLI 地址保留 shell 字面量转义');
+  await writeFile(configPath, JSON.stringify({ ...real, apiBaseUrl: 'https://api.sub2api-demo.dev/$(echo-danger)%PATH%!TEMP!^' }));
+  await buildSite({ configPath, outputDir: output, preview: true });
+  const shellAttack = decodeHtml(await readFile(pageFile(output, '/guides/claude-code/'), 'utf8'));
+  check(shellAttack.includes("$env:ANTHROPIC_BASE_URL = 'https://api.sub2api-demo.dev/$(echo-danger)%PATH%!TEMP!^'"), 'PowerShell 不得将 URL 的 $() 放进可展开的双引号');
+  check(shellAttack.includes('set "ANTHROPIC_BASE_URL=https://YOUR_API_HOST"') && shellAttack.includes('此 CMD 片段未直接插入该地址'), 'CMD 不得插入可展开或转义的地址，必须标明安全占位');
   const metadataAttack = { ...real, brandName: '</script><script>alert("schema")</script>' + String.fromCharCode(0x2028, 0x2029) + 'end', googleSiteVerification: 'token" /><script>alert("verification")</script>' };
   await writeFile(configPath, JSON.stringify(metadataAttack));
   await buildSite({ configPath, outputDir: output });
@@ -88,7 +147,7 @@ try {
     const result = spawnSync(process.execPath, ['--check', join(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr); checks++;
   }
-  console.log(`检查通过：${checks} 项（正式与预览索引、URL、转义、资源、锚点和 JS 语法）。`);
+  console.log(`检查通过：${checks} 项（4 页唯一元信息、sitemap、内链与锚点、预览隔离、URL、转义、资源和 JS 语法）。`);
 } finally {
   const resolved = resolve(temp);
   const base = resolve(tmpdir()) + sep;

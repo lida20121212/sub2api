@@ -1,3 +1,4 @@
+vi.mock('@/stores/support', () => ({ useSupportStore: () => ({ contactInfo: '' }) }))
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ProfileView from '@/views/user/ProfileView.vue'

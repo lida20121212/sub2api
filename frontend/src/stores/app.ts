@@ -290,6 +290,7 @@ export const useAppStore = defineStore('app', () => {
    * Apply settings to store state (internal helper to avoid code duplication)
    */
   function applySettings(config: PublicSettings): void {
+    config = { ...config, contact_info: '' }
     if (typeof window !== 'undefined') {
       window.__APP_CONFIG__ = { ...config }
     }
@@ -297,7 +298,7 @@ export const useAppStore = defineStore('app', () => {
     siteName.value = config.site_name || '桥路 API'
     siteLogo.value = config.site_logo || ''
     siteVersion.value = config.version || ''
-    contactInfo.value = config.contact_info || ''
+    contactInfo.value = ''
     apiBaseUrl.value = config.api_base_url || ''
     docUrl.value = config.doc_url || ''
     publicSettingsLoaded.value = true
@@ -397,7 +398,7 @@ export const useAppStore = defineStore('app', () => {
     const request = apiRequest
       .then((data) => {
         applySettings(data)
-        return data
+        return cachedPublicSettings.value
       })
       .catch((error) => {
         console.error('Failed to fetch public settings:', error)

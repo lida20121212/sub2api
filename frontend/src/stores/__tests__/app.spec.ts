@@ -414,6 +414,9 @@ describe('useAppStore', () => {
       expect(store.siteName).toBe('TestSite')
       expect(store.siteLogo).toBe('/logo.png')
       expect(store.siteVersion).toBe('1.0.0')
+      expect(store.contactInfo).toBe('')
+      expect(store.cachedPublicSettings?.contact_info).toBe('')
+      expect(windowAny.__APP_CONFIG__.contact_info).toBe('')
       expect(store.publicSettingsLoaded).toBe(true)
     })
 

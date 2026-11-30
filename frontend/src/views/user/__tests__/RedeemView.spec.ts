@@ -1,3 +1,4 @@
+vi.mock('@/stores/support', () => ({ useSupportStore: () => ({ contactInfo: '' }) }))
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import RedeemView from '../RedeemView.vue'

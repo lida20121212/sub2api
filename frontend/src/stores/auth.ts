@@ -4,6 +4,7 @@
  */
 
 import { defineStore } from 'pinia'
+import { useSupportStore } from './support'
 import { ref, computed, readonly } from 'vue'
 import { authAPI, isTotp2FARequired, passkeyAPI, type LoginResponse } from '@/api'
 import type {
@@ -297,6 +298,7 @@ export const useAuthStore = defineStore('auth', () => {
    * Internal helper function
    */
   function setAuthFromResponse(response: AuthResponse): void {
+    useSupportStore().clear()
     // Store token and user
     token.value = response.access_token
 
@@ -317,6 +319,7 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem(AUTH_TOKEN_KEY, response.access_token)
     localStorage.setItem(AUTH_USER_KEY, JSON.stringify(userData))
     clearPendingAuthSession()
+    void useSupportStore().refresh(token.value, user.value?.id)
 
     // Start auto-refresh interval for user data
     startAutoRefresh()
@@ -355,6 +358,7 @@ export const useAuthStore = defineStore('auth', () => {
    * @param newToken - 后端签发的 JWT access token
    */
   async function setToken(newToken: string): Promise<User> {
+    useSupportStore().clear()
     // Clear any previous state first (avoid mixing sessions)
     // Note: Don't clear localStorage here as OAuth callback may have set refresh_token
     stopAutoRefresh()
@@ -447,6 +451,7 @@ export const useAuthStore = defineStore('auth', () => {
 
       // Update localStorage
       localStorage.setItem(AUTH_USER_KEY, JSON.stringify(userData))
+      await useSupportStore().refresh(token.value, userData.id)
 
       return userData
     } catch (error) {
@@ -463,6 +468,7 @@ export const useAuthStore = defineStore('auth', () => {
    * Internal helper function
    */
   function clearAuth(options?: { preservePendingAuthSession?: boolean }): void {
+    useSupportStore().clear()
     // Stop auto-refresh
     stopAutoRefresh()
     // Stop token refresh

@@ -707,7 +707,7 @@ export default {
         },
         contactInfo: 'Contact Info',
         contactInfoPlaceholder: 'e.g., QQ: 123456789',
-        contactInfoHint: 'Customer support contact info, displayed on redeem page, profile, etc.',
+        contactInfoHint: 'Shown only to users with a completed balance recharge (for example, in their profile and user menu); never shown on public pages.',
         docUrl: 'Documentation URL',
         docUrlPlaceholder: 'https://docs.example.com',
         docUrlHint: 'Link to your documentation site. Leave empty to hide the documentation link.',

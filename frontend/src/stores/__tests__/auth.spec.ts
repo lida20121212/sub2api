@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 
+const support = vi.hoisted(() => ({ clear: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('@/stores/support', () => ({ useSupportStore: () => support }))
+
 // Mock authAPI
 const mockLogin = vi.fn()
 const mockLogin2FA = vi.fn()
@@ -72,6 +75,8 @@ describe('useAuthStore', () => {
 
       await store.login({ email: 'test@example.com', password: '123456' })
 
+      expect(support.clear).toHaveBeenCalledOnce()
+      expect(support.refresh).toHaveBeenCalledWith('test-token-123', fakeUser.id)
       expect(store.token).toBe('test-token-123')
       expect(store.user).toEqual(fakeUser)
       expect(store.isAuthenticated).toBe(true)
@@ -355,6 +360,7 @@ describe('useAuthStore', () => {
 
       const result = await store.refreshUser()
 
+      expect(support.refresh).toHaveBeenLastCalledWith('test-token-123', fakeUser.id)
       expect(result).toEqual(updatedUser)
       expect(store.user).toEqual(updatedUser)
       expect(JSON.parse(localStorage.getItem('auth_user')!)).toEqual(updatedUser)

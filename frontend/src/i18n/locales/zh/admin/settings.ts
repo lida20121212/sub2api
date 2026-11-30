@@ -699,7 +699,7 @@ export default {
         },
         contactInfo: '客服联系方式',
         contactInfoPlaceholder: '例如：QQ: 123456789',
-        contactInfoHint: '填写客服联系方式，将展示在兑换页面、个人资料等位置',
+        contactInfoHint: '仅向已完成余额充值的用户显示（如个人资料、用户菜单等）；不在公开页面展示',
         docUrl: '文档链接',
         docUrlHint: '文档网站的链接。留空则隐藏文档链接。',
         docUrlPlaceholder: 'https://docs.example.com',

@@ -1,4 +1,5 @@
 import overview from './overview'
+import acquisition from './acquisition'
 import channels from './channels'
 import accounts from './accounts'
 import resources from './resources'
@@ -10,6 +11,7 @@ import plugins from './plugins'
 
 export default {
   ...overview,
+  ...acquisition,
   ...channels,
   ...accounts,
   ...resources,

@@ -2,6 +2,7 @@ import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import EmailVerifyView from '@/views/auth/EmailVerifyView.vue'
+import { clearAcquisitionToken } from '@/utils/acquisition'
 
 const {
   pushMock,
@@ -106,6 +107,7 @@ vi.mock('@/api/client', () => ({
 
 describe('EmailVerifyView', () => {
   beforeEach(() => {
+    clearAcquisitionToken()
     pushMock.mockReset()
     showSuccessMock.mockReset()
     showErrorMock.mockReset()
@@ -899,4 +901,20 @@ describe('EmailVerifyView', () => {
       tencent_captcha_randstr: undefined,
     }))
   })
+  it('restores attribution from register_data and forwards it only to ordinary email registration', async () => {
+    const token = 'c'.repeat(64)
+    sessionStorage.setItem('register_data', JSON.stringify({ email: 'source@example.com', password: 'secret-123', attribution_token: token, attribution_expires_at: Date.now() + 60000, promo_code: 'PROMO', aff_code: 'AFF123' }))
+    getPublicSettingsMock.mockResolvedValue({ turnstile_enabled: false, site_name: 'Sub2API', registration_email_suffix_whitelist: [] })
+    registerMock.mockResolvedValue({})
+    const wrapper = mount(EmailVerifyView, { global: { stubs: { AuthLayout: { template: '<div><slot /><slot name="footer" /></div>' }, Icon: true, TurnstileWidget: true, transition: false } } })
+    await flushPromises()
+    await wrapper.get('#code').setValue('123456')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+    expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ attribution_token: token, promo_code: 'PROMO', aff_code: 'AFF123' }))
+    expect(sessionStorage.getItem('sub2api_acquisition')).toBeNull()
+    expect(sessionStorage.getItem('register_data')).toBeNull()
+    expect(apiClientPostMock).not.toHaveBeenCalledWith('/auth/oauth/pending/create-account', expect.anything())
+  })
+
 })

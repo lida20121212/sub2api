@@ -134,6 +134,7 @@ export interface ActionCaptchaRequestProof extends Partial<TencentCaptchaRequest
 }
 
 export interface RegisterRequest {
+  attribution_token?: string
   email: string
   password: string
   verify_code?: string

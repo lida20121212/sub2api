@@ -178,6 +178,7 @@
 </template>
 
 <script setup lang="ts">
+import { acquisitionRegistrationPayload, restoreAcquisitionToken, clearAcquisitionToken } from '@/utils/acquisition'
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -331,6 +332,7 @@ onMounted(async () => {
   if (registerDataStr) {
     try {
       const registerData = JSON.parse(registerDataStr)
+      restoreAcquisitionToken(registerData.attribution_token, registerData.attribution_expires_at)
       email.value = registerData.email || ''
       password.value = registerData.password || ''
       initialTurnstileToken.value =
@@ -720,6 +722,7 @@ async function handleVerify(): Promise<void> {
     } else {
       // Register with verification code
       await authStore.register({
+        ...acquisitionRegistrationPayload(),
         email: email.value,
         password: password.value,
         verify_code: verifyCode.value.trim(),
@@ -738,6 +741,7 @@ async function handleVerify(): Promise<void> {
     // Clear session data
     sessionStorage.removeItem('register_data')
     clearAllAffiliateReferralCodes()
+    clearAcquisitionToken()
 
     // Show success toast
     appStore.showSuccess(t('auth.accountCreatedSuccess', { siteName: siteName.value }))

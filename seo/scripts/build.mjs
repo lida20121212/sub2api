@@ -51,6 +51,8 @@ export function validateConfig(input, preview = false) {
     if (/^mailto:[^\s?<>]+@[^\s?<>]+$/u.test(contact.href) || /^tel:\+?[0-9 ()-]{3,}$/u.test(contact.href)) config.contact.href = contact.href;
     else config.contact.href = webUrl(contact.href, 'contact.href').href;
   }
+  if (input.analytics !== undefined && (!input.analytics || typeof input.analytics !== 'object' || Array.isArray(input.analytics) || typeof input.analytics.enabled !== 'boolean')) throw new Error('analytics 必须是包含布尔 enabled 的对象。');
+  config.analytics = { enabled: input.analytics?.enabled === true };
   return config;
 }
 
@@ -77,7 +79,8 @@ export async function buildSite({ configPath = join(root, 'site.config.json'), o
   outputDir ??= defaultOutputDirectory(preview);
   const config = validateConfig(JSON.parse(await readFile(configPath, 'utf8')), preview);
   const layout = await readFile(join(root, 'src', 'layout.html'), 'utf8');
-  const assetVersions = Object.fromEntries(await Promise.all(['styles.css', 'app.js'].map(async file => [file, createHash('sha256').update(await readFile(join(root, 'assets', file))).digest('hex').slice(0, 12)])));
+  const tracking = !preview && config.analytics.enabled;
+  const assetVersions = Object.fromEntries(await Promise.all(['styles.css', 'app.js', ...(tracking ? ['attribution.js'] : [])].map(async file => [file, createHash('sha256').update(await readFile(join(root, 'assets', file))).digest('hex').slice(0, 12)])));
   const apiOrigin = config.apiBaseUrl || 'https://YOUR_API_HOST';
   const snippet = [
     "export API_KEY='替换为你的服务密钥'",
@@ -109,6 +112,8 @@ export async function buildSite({ configPath = join(root, 'site.config.json'), o
   const bash = ['unset ANTHROPIC_API_KEY', `export ANTHROPIC_BASE_URL=${shellQuote(apiOrigin)}`, `export ANTHROPIC_AUTH_TOKEN='${credentials}'`, `export ANTHROPIC_MODEL='${model}'`, 'claude'].join('\n');
   Object.assign(values, { consoleUrl: escapeHtml(config.consoleUrl), registerUrl: escapeHtml(config.registerUrl), stylesUrl: `/assets/styles.css?v=${assetVersions['styles.css']}`, appUrl: `/assets/app.js?v=${assetVersions['app.js']}`, contactMarkup, verification, apiBaseExample: escapeHtml(apiOrigin), apiBaseLabel: config.apiBaseUrl ? '已配置的基础地址' : '示例地址，需替换', robots: preview ? 'noindex, nofollow' : 'index, follow', snippet: escapeHtml(snippet), httpCode: codePanel('cURL / bash', snippet), powershellCode: codePanel('Windows PowerShell', powershell), cmdCode: codePanel('Windows CMD', cmd), bashCode: codePanel('bash / zsh', bash), guideCards: cards(pages.slice(1)), exampleLabel: config.apiBaseUrl ? '请求结构示例' : '示例地址 · 请先替换为 HTTPS 接口地址', previewNotice: preview ? '<div class="preview-notice" role="note">页面预览 · 此版本不参与搜索收录。</div>' : '' });
   values.cmdFallbackNote = cmdSafe ? '' : '<p class="article-note">当前配置的地址含 CMD 可能特殊处理的字符，此 CMD 片段未直接插入该地址，改用占位值。请优先选择上面的 PowerShell 或下面的 bash 示例；不要未经核对运行占位地址。</p>';
+  values.attributionScript = tracking ? '<script type="module" src="/assets/attribution.js?v=' + assetVersions['attribution.js'] + '"></script>' : '';
+  values.attributionNotice = tracking ? '<div class="attribution-settings" data-acquisition data-site-origin="' + escapeHtml(config.siteUrl) + '" data-register-url="' + escapeHtml(config.registerUrl) + '"><p>本站使用第一方来源计量，随机标识的归因有效期为 30 天；不读取搜索词或页面查询参数。</p><div class="attribution-controls"><button type="button" data-acquisition-toggle aria-controls="acquisition-status" hidden>停用来源计量</button><span id="acquisition-status" data-acquisition-status aria-live="polite">你可随时停用计量。</span></div><noscript>当前未启用 JavaScript，不参与来源计量，注册链接保持原样。</noscript></div>' : '';
   // Render every page before writing, so an unknown template cannot leave a half-rendered build.
   const renderedPages = await Promise.all(pages.map(async page => {
     const address = config.siteUrl + page.path;
@@ -124,7 +129,8 @@ export async function buildSite({ configPath = join(root, 'site.config.json'), o
     await mkdir(directory, { recursive: true });
     await writeFile(join(directory, 'index.html'), page.html);
   }
-  for (const asset of ['styles.css', 'app.js', 'favicon.svg']) await copyFile(join(root, 'assets', asset), join(outputDir, 'assets', asset));
+  for (const asset of ['styles.css', 'app.js', 'favicon.svg', ...(tracking ? ['attribution.js'] : [])]) await copyFile(join(root, 'assets', asset), join(outputDir, 'assets', asset));
+  if (!tracking) await rm(join(outputDir, 'assets', 'attribution.js'), { force: true });
   await writeFile(join(outputDir, 'robots.txt'), preview ? 'User-agent: *\nAllow: /\n' : `User-agent: *\nAllow: /\nSitemap: ${config.siteUrl}/sitemap.xml\n`);
   if (preview) await rm(join(outputDir, 'sitemap.xml'), { force: true });
   else await writeFile(join(outputDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(page => `  <url><loc>${escapeHtml(config.siteUrl + page.path)}</loc></url>`).join('\n')}\n</urlset>\n`);

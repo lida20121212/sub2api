@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RegisterView from '@/views/auth/RegisterView.vue'
+import { clearAcquisitionToken } from '@/utils/acquisition'
 
 const {
   getPublicSettingsMock,
@@ -8,8 +9,12 @@ const {
   showErrorMock,
   pushMock,
   verifyActionMock,
-  appStoreMock
+  appStoreMock,
+  routeMock,
+  replaceMock
 } = vi.hoisted(() => ({
+  routeMock: { query: {} as Record<string, string | string[]>, path: '/register', hash: '' },
+  replaceMock: vi.fn(),
   getPublicSettingsMock: vi.fn(),
   registerMock: vi.fn(),
   showErrorMock: vi.fn(),
@@ -41,8 +46,8 @@ const publicSettings = {
 }
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: pushMock }),
-  useRoute: () => ({ query: {} })
+  useRouter: () => ({ push: pushMock, replace: replaceMock }),
+  useRoute: () => routeMock
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -97,6 +102,9 @@ function mountRegister() {
 
 describe('RegisterView', () => {
   beforeEach(() => {
+    clearAcquisitionToken()
+    routeMock.query = {}
+    replaceMock.mockReset().mockResolvedValue(undefined)
     getPublicSettingsMock.mockReset()
     registerMock.mockReset()
     showErrorMock.mockReset()
@@ -325,4 +333,38 @@ describe('RegisterView', () => {
     )
     expect(showErrorMock).not.toHaveBeenCalled()
   })
+  it('consumes only the acquisition URL parameter and includes it in ordinary registration', async () => {
+    const token = 'a'.repeat(64)
+    routeMock.query = { acquisition_token: token, aff: 'AFF123', promo: 'PROMO', redirect: '/dashboard' }
+    getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, turnstile_enabled: false })
+    const wrapper = mountRegister()
+    await flushPromises()
+    expect(replaceMock).toHaveBeenCalledWith({ path: '/register', query: { aff: 'AFF123', promo: 'PROMO', redirect: '/dashboard' }, hash: '' })
+    await wrapper.get('#email').setValue('source@example.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+    expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({ attribution_token: token, aff_code: 'AFF123' }))
+    expect(sessionStorage.getItem('sub2api_acquisition')).toBeNull()
+  })
+
+  it('carries the expiring token through the email verification handoff', async () => {
+    const token = 'b'.repeat(64)
+    routeMock.query = { acquisition_token: token }
+    getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, turnstile_enabled: false, email_verify_enabled: true })
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#email').setValue('verify@example.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+    const pending = JSON.parse(sessionStorage.getItem('register_data')!)
+    expect(pending.attribution_token).toBe(token)
+    expect(pending.attribution_expires_at).toBeGreaterThan(Date.now())
+    expect(pushMock).toHaveBeenCalledWith('/email-verify')
+    expect(registerMock).not.toHaveBeenCalled()
+  })
+
 })

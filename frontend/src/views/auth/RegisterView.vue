@@ -386,6 +386,7 @@ import {
   validatePromoCode,
   validateInvitationCode
 } from '@/api/auth'
+import { captureAcquisitionToken, acquisitionPendingData, acquisitionRegistrationPayload, clearAcquisitionToken } from '@/utils/acquisition'
 import { buildAuthErrorMessage } from '@/utils/authError'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
 import {
@@ -559,6 +560,12 @@ function syncAffiliateReferralCode(): string {
 // ==================== Lifecycle ====================
 
 onMounted(async () => {
+  if (Object.prototype.hasOwnProperty.call(route.query, 'acquisition_token')) {
+    captureAcquisitionToken(route.query.acquisition_token)
+    const query = { ...route.query }
+    delete query.acquisition_token
+    void router.replace({ path: route.path, query, hash: route.hash }).catch(() => {})
+  }
   syncAffiliateReferralCode()
 
   try {
@@ -1058,6 +1065,7 @@ async function handleRegister(): Promise<void> {
       sessionStorage.setItem(
         'register_data',
         JSON.stringify({
+          ...acquisitionPendingData(),
           email: formData.email,
           password: formData.password,
           turnstile_token:
@@ -1077,6 +1085,7 @@ async function handleRegister(): Promise<void> {
 
     // Otherwise, directly register
     await authStore.register({
+      ...acquisitionRegistrationPayload(),
       email: formData.email,
       password: formData.password,
       turnstile_token:
@@ -1088,6 +1097,7 @@ async function handleRegister(): Promise<void> {
       ...(affCode ? { aff_code: affCode } : {})
     })
     clearAffiliateReferralCode()
+    clearAcquisitionToken()
 
     // Show success toast
     appStore.showSuccess(t('auth.accountCreatedSuccess', { siteName: siteName.value }))

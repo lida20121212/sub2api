@@ -4,6 +4,7 @@ import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { checkAttribution } from './check-attribution.mjs';
 import { buildSite, validateConfig, defaultOutputDirectory, root } from './build.mjs';
 
 const fixture = JSON.parse(await readFile(join(root, 'site.config.json'), 'utf8'));
@@ -54,6 +55,9 @@ try {
     check(document.includes(`property="og:url" content="${real.siteUrl + route}"`) && document.includes('content="index, follow"'), `每页 OG 与索引属性：${route}`);
     check(!/\{\{[a-zA-Z]+\}\}/u.test(document), `模板必须完整渲染：${route}`);
     check(!document.includes('联系方式待补充') && !document.includes('>联系客服</a>') && !document.includes('t.me/'), `空联系渠道不得输出占位或 TG 地址：${route}`);
+    const trackerDigest = createHash('sha256').update(await readFile(join(output, 'assets', 'attribution.js'))).digest('hex').slice(0, 12);
+    check(document.includes('type="module" src="/assets/attribution.js?v=' + trackerDigest) && document.includes('data-acquisition-toggle') && document.includes('归因有效期为 30 天'), '正式开启时，每页加载内容版本化计量及停用控件：' + route);
+    check(!document.includes('acquisition_token='), '静态注册目标不附统计token，禁用JS时保持原样：' + route);
     const header = document.match(/<header class="site-header[\s\S]*?<\/header>/u)?.[0] || '';
     check(header.includes(`href="${fixture.registerUrl}"`) && header.includes(`href="${fixture.consoleUrl}"`), `每页导航保留真实注册与登录入口：${route}`);
     if (route !== '/') {
@@ -118,6 +122,18 @@ try {
     const previewDocument = await readFile(pageFile(previewDirectory, route), 'utf8');
     check(previewDocument.includes('content="noindex, nofollow"') && !previewDocument.includes('rel="canonical"') && !previewDocument.includes('property="og:url"') && !previewDocument.includes('application/ld+json'), `所有预览页面必须排除索引与正式元数据：${route}`);
   }
+  await assert.rejects(access(join(previewDirectory, 'assets', 'attribution.js'))); checks++;
+  check((await readFile(join(productionDirectory, 'assets', 'attribution.js'), 'utf8')).includes('initAttribution'), '预览不能删除正式计量模块');
+  for (const route of routes) check(!(await readFile(pageFile(previewDirectory, route), 'utf8')).includes('data-acquisition') && !(await readFile(pageFile(previewDirectory, route), 'utf8')).includes('attribution.js'), '预览不加载计量或停用控件：' + route);
+  const disabledConfig = join(temp, 'disabled-config.json');
+  const disabledOutput = join(temp, 'disabled');
+  await writeFile(disabledConfig, JSON.stringify({ ...real, analytics: { enabled: false } }));
+  await buildSite({ configPath: disabledConfig, outputDir: disabledOutput });
+  for (const route of routes) check(!(await readFile(pageFile(disabledOutput, route), 'utf8')).includes('attribution.js') && !(await readFile(pageFile(disabledOutput, route), 'utf8')).includes('data-acquisition'), '显式关闭计量时不输出脚本或控件：' + route);
+  await assert.rejects(access(join(disabledOutput, 'assets', 'attribution.js'))); checks++;
+  check(validateConfig({ ...real, analytics: undefined }).analytics.enabled === false, '未配置来源计量时默认关闭');
+  for (const analytics of [null, true, [], { enabled: 'true' }, {}]) reject({ analytics });
+  checks += await checkAttribution();
   reject({ siteUrl: '' });
   for (const siteUrl of ['http://landing.sub2api-demo.dev', 'https://example.com', 'https://sub.example.org', 'https://landing.test', 'https://127.0.0.1', 'https://localhost', 'https://YOUR_DOMAIN.com', 'https://name:pass@landing.sub2api-demo.dev', 'https://landing.sub2api-demo.dev/seo/', 'https://landing.sub2api-demo.dev/?q=1', 'https://landing.sub2api-demo.dev/#x']) reject({ siteUrl });
   for (const consoleUrl of ['javascript:alert(1)', 'data:text/html,x', 'https://name:pass@console.sub2api-demo.dev', 'https://console.sub2api-demo.dev/\n']) reject({ consoleUrl }, true);
@@ -153,11 +169,11 @@ try {
   check(metadataHtml.includes('name="google-site-verification" content="token&quot; /&gt;&lt;script&gt;') && !metadataHtml.includes('<script>alert("verification")'), '站点验证值必须安全转义为单个 meta 属性');
   await buildSite({ configPath, outputDir: output, preview: true });
   check(!(await readFile(join(output, 'index.html'), 'utf8')).includes('application/ld+json'), '即使填写正式域名，预览仍不输出结构数据');
-  for (const file of ['assets/app.js', 'scripts/build.mjs', 'scripts/preview.mjs']) {
+  for (const file of ['assets/app.js', 'assets/attribution.js', 'scripts/build.mjs', 'scripts/preview.mjs', 'scripts/check-attribution.mjs']) {
     const result = spawnSync(process.execPath, ['--check', join(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr); checks++;
   }
-  console.log(`检查通过：${checks} 项（4 页唯一元信息、sitemap、内链与锚点、预览隔离、URL、转义、资源和 JS 语法）。`);
+  console.log(`检查通过：${checks} 项（4 页唯一元信息、sitemap、内链与锚点、预览隔离、第一方来源/停用/超时、URL、转义、资源和 JS 语法）。`);
 } finally {
   const resolved = resolve(temp);
   const base = resolve(tmpdir()) + sep;

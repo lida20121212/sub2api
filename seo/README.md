@@ -24,7 +24,7 @@ node scripts/build.mjs
 
 正式构建拒绝空域名、示例域名、IP、HTTP、凭据、子路径、query 和 hash，只支持独立 HTTPS 域名根路径部署。确认终端显示“正式构建完成”，再上传整个 `dist/` 的内容；构建失败后不要把旧文件当成本次成功产物。
 
-检查使用系统临时目录，不调用真实 API、不操作账号或付款。覆盖四页独立标题/描述/H1、canonical 与 og:url、精确 sitemap、首页与文章互链、跨页锚点、全部预览页隔离、注册与接口 URL 校验、HTML/JSON-LD/shell 转义、资源内容版本、代码复制面板及 JS 语法。命令别名为 `npm run preview`、`npm run build:preview`、`npm run check`、`npm run build`，均无需 install。
+检查使用系统临时目录，不调用真实 API、不操作账号或付款。覆盖四页独立标题/描述/H1、canonical 与 og:url、精确 sitemap、首页与文章互链、跨页锚点、全部预览页隔离、注册与接口 URL 校验、HTML/JSON-LD/shell 转义、资源内容版本、代码复制面板及 JS 语法；另用模拟浏览器检验来源域名、30 天有效期、DNT/停用、存储和网络失败、有限重试、注册 URL 及快速点击补发。命令别名为 `npm run preview`、`npm run build:preview`、`npm run check`、`npm run build`，均无需 install。
 
 ## 配置与内容来源
 
@@ -39,12 +39,13 @@ node scripts/build.mjs
 | `apiBaseUrl` | `https://api.qiaoluapi.com`，不带 `/v1`、`/v1/messages`、query 或 hash；不允许 HTTP |
 | `pageTitle` / `description` | 首页搜索及分享标题、描述；文章元信息在生成器页面清单中分别定义 |
 | `pricingNote` | 真实计费说明，不填未经确认的单价或倍率 |
+| `analytics.enabled` | 第一方来源计量开关；当前正式开启，缺省关闭，预览始终不加载 |
 | `googleSiteVerification` | 可选 HTML 验证 token，只填 content 值；当前为空，可继续使用已验证的 Search Console 域名属性 |
 | `contact.label` / `contact.href` | href 为空时整项隐藏，不显示“待补充”；保留空 href，专属客服由充值后的控制台展示 |
 
 API 基础地址为空只会生成示例地址，不会发送请求；正式运营应配置真实地址。以 `/v1` 或 `/v1/messages` 结尾会明确报错，不会偷偷裁剪。PowerShell 与 bash 示例分别按 shell 字面量规则引用地址。CMD 仅直接插入由安全字符组成的 HTTPS 地址；遇可能特殊处理的字符时，会显示安全占位及解释，建议使用 PowerShell/bash。当前正式根地址可直接使用。
 
-所有正文在构建时写入 HTML，无 JavaScript 也可阅读。JS 只为每个代码块提供独立复制及状态反馈，不发 API 请求、不收集密钥。CSS/JS URL 带源文件 SHA-256 前 12 位查询版本，内容变化会生成新 URL，避免有缓存的浏览器为新 HTML 加载旧资源。
+所有正文在构建时写入 HTML，无 JavaScript 也可阅读。`app.js` 只处理代码复制；启用的正式版另加载独立 `attribution.js` 进行固定字段的第一方来源计量，不读取密钥。CSS/JS URL 带源文件 SHA-256 前 12 位查询版本，内容变化会生成新 URL，避免有缓存的浏览器为新 HTML 加载旧资源。
 
 - `src/layout.html`：共用 head、导航及页脚。
 - `src/index.html`：首页服务来源、注册→充值→创建 Key→CLI 流程、计费与 HTTP 示例。
@@ -67,7 +68,7 @@ dist/
     claude-code/index.html
     base-url/index.html
     usdt-trc20-recharge/index.html
-  assets/{styles.css,app.js,favicon.svg}
+  assets/{styles.css,app.js,favicon.svg,attribution.js}  # 最后一项仅正式开启时生成
   robots.txt
   sitemap.xml
 ```
@@ -87,6 +88,19 @@ docker run --rm -p 127.0.0.1:8081:80 sub2api-seo
 
 Dockerfile 在 Node 阶段生成正式产物，只把生成结果复制进 Nginx。`deploy/nginx-container.conf` 同样支持目录 index 和真实 404；容器 HTTP 80 由独立 HTTPS 入口代理，公开域名与 `siteUrl` 一致。不要将主程序代理或数据库配置放入静态容器。生成目录在 git 中忽略，发布前重新构建。
 
+### 第一方计量的同域入口
+
+`deploy/nginx.example.conf` 只将以下两个精确路径转发到 API，示例上游为当前 API 本机 `127.0.0.1:8080`；部署在其他主机时改为可达的 API 上游地址：
+
+```text
+/_acquisition/visits → /api/v1/acquisition/visits
+/_acquisition/clicks → /api/v1/acquisition/clicks
+```
+
+保留浏览器原始 Origin 供服务端校验，不将任意请求伪装成固定许可来源；接口仅接受 POST，不携带登录凭据。X-Forwarded-For 与 X-Real-IP 使用入口可信的 $remote_addr，不透传来客伪造的 XFF；若前面还有代理，先正确配置可信 real_ip 来源。IP 可用于现有入口限流和访问日志，不进入新增归因请求 body 或归因表；这不表示全系统没有访问 IP 日志。后端需配置 `ACQUISITION_SITE_ORIGIN=https://qiaoluapi.com`。不增加全局 CORS，不将 `/api/` 或主应用页面整体反代到静态站。
+
+Docker 静态镜像不提供上述后端接口。外层 HTTPS 代理（如现有 Caddy）必须先精确匹配这两条路径并转至 API，再把其余静态流量交给容器。容器中的 `127.0.0.1:8080` 不是宿主 API；仅运行静态镜像不能声称来源计量成功。预览服务仅为静态服务，不提供采集接口。
+
 ## 搜索意图与页面映射
 
 以下是根据真实使用问题拟定的内容方向，没有 Keyword Planner 搜索量或已验证排名数据。三个指南分别解决终端、地址、付款问题，不批量生成同义关键词薄页。
@@ -100,11 +114,38 @@ Dockerfile 在 Node 阶段生成正式产物，只把生成结果复制进 Nginx
 
 自然使用问题中的词语，不设置 meta keywords，不使用关键词密度公式、隐藏文字、站群或批量同义页面。标题和内容不能保证首页、收录时点或获客量。缺少公开真实价格时，不争取“最低价”“免费”等承诺词；不虚构速度、可用率、授权或全客户端兼容。
 
-## 注册入口与效果核对
+## 注册入口、来源与效果核对
 
-首页首屏显示注册无赠送、最低充值面额 10 USDT，并链接精确金额说明；共享导航、指南末尾分别提供真实注册与登录链接。指南先回答问题，再按当前任务说明下一步，不能把注册点击当作注册成功或充值。终端选择使用静态锚点，无 JS 也可直接跳转。
+首页首屏显示注册无赠送、最低充值面额 10 USDT，并链接精确金额说明；共享导航、指南末尾分别提供真实注册与登录链接。指南先回答问题，再按当前任务说明下一步。注册点击不能当作注册成功或充值；终端选择使用静态锚点，无 JS 也可跳转。
 
-当前没有访问量、CTA 点击、注册成功或付费归因计量，`app.js` 仍仅处理复制。Search Console 的展示和点击只能说明搜索表现，无法证明站内转化。不要借用 `aff` 或 `promo` 业务参数归因，也不要在没有相应服务端支持时加入跟踪参数或宣称已配置漏斗。
+本次正式配置显式开启 `analytics.enabled: true`。`assets/attribution.js` 使用第一方接口统计一个浏览器记录的首次来源与首次注册点击；未配置时默认关闭。设为 `false` 后重新构建即可撤下脚本和控件。正式构建的内容哈希随代码变化，预览无论配置值如何都不加载计量模块、不发送请求、不附 token。
+
+首次触达使用浏览器 `crypto.getRandomValues` 生成 32 字节、64 位小写十六进制随机 token，并在本站 localStorage 保存 token、创建时间、来源分类、白名单落地路径及提交状态。归因有效期为 30 天；期间站内导航和返回沿用首次来源，成功提交后不重复提交 visit。失败至多后台重试一次，跨页也不无限重试。30 天到期后重新生成记录。这不是 UV、会话数或真实人数；不同设备、隐私窗口或清理存储会产生不同记录。
+
+| 来源值 | 判定方式 |
+| --- | --- |
+| `google_organic` | referrer hostname 精确匹配脚本中明确列出的 Google 根域或其 `www`，不接受 `google.com.evil`、相似名称或任意子域 |
+| `other_search` | 精确匹配明确列出的 Bing、DuckDuckGo、Yahoo、百度等搜索来源 hostname |
+| `referral` | 其他外部 HTTP/HTTPS 来源 |
+| `direct` | 空来源、本站来源或无法识别的来源；不会猜成 Google 流量 |
+
+`google_organic` 是按来源域名进行的分类，不能据此推断搜索词、自然排名或排除所有广告点击。不读取当前页面的 query，也不使用 `aff`、`promo`、UTM、`gclid` 或外来 `acquisition_token` 作为来源。请求 body 不含 IP、User-Agent、搜索词、页面 query 或 referrer 全文，不使用 cookie 或第三方分析。
+
+只有与配置 `registerUrl` 完全匹配的真实注册链接会通过 URL API 追加固定参数 `acquisition_token`，登录和其他链接保持原样。静态 HTML 中的 href 不变；禁用 JS 时可直接注册。DNT=1、缺少安全随机数/存储能力或停用时完全跳过采集与附参。页脚提供原生按钮停用/恢复；停用会保存选择、移除本机记录并还原注册目标，也会通知同源其他标签页。恢复后可开始新记录；停用不删除此前已提交的服务器统计。
+
+客户端只发送固定字段：
+
+```text
+POST /_acquisition/visits
+{token, source, landing_page}
+
+POST /_acquisition/clicks
+{token, position}
+```
+
+`landing_page` 仅允许四个规范 pathname；`position` 仅为 `header`、`hero`、`guide_next`、`steps`、`footer`、`closing` 或 `other`。请求使用 `credentials: omit`、keepalive、无 referrer 和 3 秒超时。注册点击不取消原生导航、不等待统计；visit 尚未确认时可在其成功后后台补一次 click。重复 click 使用相同 token，首次点击幂等由服务端保证，不能把前端请求次数当成点击人数。
+
+服务端仅保存 token 的 SHA-256，要求 Origin 与 `ACQUISITION_SITE_ORIGIN=https://qiaoluapi.com` 一致；未知或过期 token 的 click 不创建记录。30 天是归因有效期，不是全部服务端记录的保存期限：未转化匿名记录按服务端规则在 180 天后批量清理，已关联账号记录保留供 cohort 报表。静态端开关和本地模拟测试不代表线上已成功采集；需要同域代理、后端接口及账号注册关联一并部署并验证，才能评估真实来源、注册和充值。当前没有由本轮本地测试得出的真实转化样本或转化率。
 
 2026-11-30 实查：Claude Code 指南已编入索引；Base URL 与充值指南为“已找到 - 目前尚未建立索引”；成效报表仍在处理，尚无可用查询/展示/点击数据。这是检查时的状态，不代表固定排名或首页承诺。
 
@@ -116,6 +157,6 @@ Dockerfile 在 Node 阶段生成正式产物，只把生成结果复制进 Nginx
 2. 对照源 HTML 的独立 title、description、H1、canonical、og:url。正式页面与响应头不能有 noindex；资源版本应与本次构建一致。
 3. 检查 `https://qiaoluapi.com/robots.txt` 引用正式 sitemap，`https://qiaoluapi.com/sitemap.xml` 只列四个规范 URL。不要部署 `dist-preview/`，不要把后台登录或注册页面加入该 sitemap。
 4. 在已验证的域名属性中提交 sitemap；若已提交，则重新查看读取状态。对首页和三篇文章分别使用网址检查，核对抓取、Google 选择的规范 URL 和索引状态；必要时按界面申请编入索引。这不是排名保证。
-5. Search Console 数据尚在处理中时，不推断零展示或优化成效。后续查看页面与查询词的展示、点击、点击率和平均排名，区分品牌查询与非品牌问题查询；再根据实际问题完善正文。点击控制台与真实付费可另行评估，但本站当前不内置追踪脚本，也不把充值视作 SEO 效果的既有数据。
+5. Search Console 数据尚在处理中时，不推断零展示或优化成效。后续查看页面与查询词的展示、点击、点击率和平均排名，区分品牌查询与非品牌问题查询；再根据实际问题完善正文。第一方来源计量与账号/付费关联需独立核查；Search Console 数据不能替代转化记录，也不能把已有充值自动归因于本轮 SEO。
 
 本目录的工作不包含发送推广消息、自动发帖、外链购买或排名承诺。只有获得真实查询、明确新问题与可核查答案后，再增加有实质内容的新文档。

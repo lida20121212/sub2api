@@ -438,6 +438,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/acquisition',
+    name: 'AdminAcquisition',
+    component: () => import('@/views/admin/AcquisitionView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Acquisition',
+      titleKey: 'admin.acquisition.title',
+      descriptionKey: 'admin.acquisition.description'
+    }
+  },
+  {
     path: '/admin/ops',
     name: 'AdminOps',
     component: () => import('@/views/admin/ops/OpsDashboard.vue'),

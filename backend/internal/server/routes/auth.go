@@ -25,6 +25,12 @@ func RegisterAuthRoutes(
 	// 创建速率限制器
 	rateLimiter := middleware.NewRateLimiter(redisClient)
 
+	// First-party public attribution; no credentialed CORS or account access.
+	if h.Acquisition != nil {
+		v1.POST("/acquisition/visits", rateLimiter.LimitWithOptions("acquisition-visits", 30, time.Minute, middleware.RateLimitOptions{FailureMode: middleware.RateLimitFailClose}), h.Acquisition.Visit)
+		v1.POST("/acquisition/clicks", rateLimiter.LimitWithOptions("acquisition-clicks", 60, time.Minute, middleware.RateLimitOptions{FailureMode: middleware.RateLimitFailClose}), h.Acquisition.Click)
+	}
+
 	// 公开接口
 	auth := v1.Group("/auth")
 	auth.Use(servermiddleware.BackendModeAuthGuard(settingService))

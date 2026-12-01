@@ -166,6 +166,10 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 		return err
 	}
 
+	if err := attachUserAcquisition(txCtx, txClient, created.ID); err != nil {
+		return err
+	}
+
 	if ownedTx != nil {
 		if err := ownedTx.Commit(); err != nil {
 			return err

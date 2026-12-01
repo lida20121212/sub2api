@@ -11,5 +11,8 @@
     "label": "联系客服",
     "href": ""
   },
-  "googleSiteVerification": ""
+  "googleSiteVerification": "",
+  "analytics": {
+    "enabled": true
+  }
 }

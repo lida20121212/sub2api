@@ -54,6 +54,12 @@ try {
     check(document.includes(`property="og:url" content="${real.siteUrl + route}"`) && document.includes('content="index, follow"'), `每页 OG 与索引属性：${route}`);
     check(!/\{\{[a-zA-Z]+\}\}/u.test(document), `模板必须完整渲染：${route}`);
     check(!document.includes('联系方式待补充') && !document.includes('>联系客服</a>') && !document.includes('t.me/'), `空联系渠道不得输出占位或 TG 地址：${route}`);
+    const header = document.match(/<header class="site-header[\s\S]*?<\/header>/u)?.[0] || '';
+    check(header.includes(`href="${fixture.registerUrl}"`) && header.includes(`href="${fixture.consoleUrl}"`), `每页导航保留真实注册与登录入口：${route}`);
+    if (route !== '/') {
+      const next = document.match(/<section class="article-next"[\s\S]*?<\/section>/u)?.[0] || '';
+      check(next.includes(`href="${fixture.registerUrl}"`) && next.includes('注册不赠送余额') && next.includes('10 USDT') && next.includes('尾数不计入余额'), `指南下一步入口明确费用与识别尾数规则：${route}`);
+    }
     const ids = [...document.matchAll(/\bid="([^"]+)"/gu)].map(match => match[1]);
     check(new Set(ids).size === ids.length, `页面 id 不得重复：${route}`);
     const schema = JSON.parse(document.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/u)[1]);
@@ -74,6 +80,10 @@ try {
   check(titles.size === 4 && descriptions.size === 4 && headings.size === 4, '四个页面的标题、描述及 H1 必须各自唯一');
   check(documents.get('/guides/claude-code/').includes('ANTHROPIC_AUTH_TOKEN') && documents.get('/guides/claude-code/').includes('Remove-Item Env:ANTHROPIC_API_KEY') && documents.get('/guides/claude-code/').includes('set &quot;ANTHROPIC_API_KEY=&quot;') && documents.get('/guides/claude-code/').includes('unset ANTHROPIC_API_KEY'), 'CLI 示例只选 AUTH_TOKEN，并清理当前终端的旧 API_KEY');
   check(html.includes(`href="${fixture.registerUrl}"`) && html.includes('注册不赠送余额') && html.includes('10 USDT') && html.includes('COMPLETED'), '首页使用真实注册入口与充值条件');
+  const hero = html.match(/<section class="hero[\s\S]*?<\/section>/u)?.[0] || '';
+  check(hero.includes('注册不赠送余额') && hero.includes('10 USDT') && hero.includes('/guides/usdt-trc20-recharge/#order'), '首页首屏明确注册和充值条件并可查看详情');
+  const cliDocument = documents.get('/guides/claude-code/');
+  for (const terminal of ['powershell', 'cmd', 'bash']) check(cliDocument.includes(`href="#${terminal}"`) && cliDocument.includes(`id="${terminal}"`), `终端选择可直达配置：${terminal}`);
   check((html.match(/<h1\b/gu) || []).length === 1, '只保留一个 H1');
   check(html.includes('lang="zh-CN"') && html.includes('<meta name="description"'), '语言与描述必须存在');
   check(html.includes('Claude Pro / Max') && html.includes('与 Anthropic 无隶属关系'), '保留真实服务边界');

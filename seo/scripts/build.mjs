@@ -58,8 +58,8 @@ export const defaultOutputDirectory = (preview, base = root) => join(base, previ
 
 export const pages = [
   { path: '/', template: 'index.html', label: '首页' },
-  { path: '/guides/claude-code/', template: 'claude-code.html', label: 'Claude Code 配置', title: 'Claude Code 中转配置与 Not logged in 排查', description: '按 Windows PowerShell、CMD 或 bash 设置 Claude Code 的 Base URL 与鉴权变量，从同一终端重启，用 /status 核对配置并排查 Not logged in。', summary: '按终端选择环境变量写法，核对 /status 与登录提示。' },
-  { path: '/guides/base-url/', template: 'base-url.html', label: 'Base URL 与 HTTP 请求', title: 'Claude API Base URL 怎么填：根地址与 /v1/messages', description: '分清 Claude API 根地址、Base URL 与 /v1/messages 完整路径，了解客户端追加路径的差异，用最小 cURL 请求检查密钥、模型 ID 和响应。', summary: '分清根地址与请求路径，发送一条最小 HTTP 请求。' },
+  { path: '/guides/claude-code/', template: 'claude-code.html', label: 'Claude Code 中转配置', title: 'Claude Code 中转配置与 Not logged in 排查', description: '按 Windows PowerShell、CMD 或 bash 设置 Claude Code 的 Base URL 与鉴权变量，从同一终端重启，用 /status 核对配置并排查 Not logged in。', summary: '选择 PowerShell、CMD 或 bash 配置环境变量，排查 Not logged in 登录提示。' },
+  { path: '/guides/base-url/', template: 'base-url.html', label: 'Claude API Base URL 怎么填', title: 'Claude API Base URL 怎么填：根地址与 /v1/messages', description: '分清 Claude API 根地址、Base URL 与 /v1/messages 完整路径，了解客户端追加路径的差异，用最小 cURL 请求检查密钥、模型 ID 和响应。', summary: '分清根地址与请求路径，发送一条最小 HTTP 请求。' },
   { path: '/guides/usdt-trc20-recharge/', template: 'usdt-trc20-recharge.html', label: 'USDT TRC20 充值', title: 'USDT TRC20 充值指南：最低面额、随机尾数与到账状态', description: '桥路 API 的 USDT TRC20 充值最低面额为 10 USDT。了解订单精确金额、随机尾数、地址二维码、COMPLETED 状态及过期或已付款未到账的核查步骤。', summary: '核对网络、精确金额与订单状态，避免重复支付。' }
 ];
 

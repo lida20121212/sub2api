@@ -5,7 +5,9 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { checkAttribution } from './check-attribution.mjs';
-import { buildSite, validateConfig, defaultOutputDirectory, root } from './build.mjs';
+import { checkPricing, pricingFixture } from './check-pricing.mjs';
+import { loadPricingSnapshot } from './pricing.mjs';
+import { buildSite, validateConfig, defaultOutputDirectory, root, pages } from './build.mjs';
 
 const fixture = JSON.parse(await readFile(join(root, 'site.config.json'), 'utf8'));
 const temp = await mkdtemp(join(tmpdir(), 'sub2api-seo-check-'));
@@ -14,21 +16,32 @@ const configPath = join(temp, 'config.json');
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks++; };
 const reject = (changes, preview = false) => { assert.throws(() => validateConfig({ ...fixture, ...changes }, preview)); checks++; };
-const routes = ['/', '/guides/claude-code/', '/guides/base-url/', '/guides/usdt-trc20-recharge/'];
+const routes = pages.map(page => page.path);
+const pricingSnapshotPath = join(temp, 'pricing-fixture.json');
 const pageFile = (directory, route) => join(directory, route.slice(1), 'index.html');
 const decodeHtml = value => value.replace(/&#39;/gu, "'").replace(/&quot;/gu, '"').replace(/&lt;/gu, '<').replace(/&gt;/gu, '>').replace(/&amp;/gu, '&');
 try {
+  await loadPricingSnapshot(join(root, 'pricing.snapshot.json')); checks++;
+  await writeFile(pricingSnapshotPath, JSON.stringify(pricingFixture()));
+  checks += await checkPricing();
   const real = { ...fixture, siteUrl: 'https://landing.sub2api-demo.dev', apiBaseUrl: 'https://api.sub2api-demo.dev' };
   await writeFile(configPath, JSON.stringify(real));
-  await buildSite({ configPath, outputDir: output });
+  await buildSite({ pricingSnapshotPath, configPath, outputDir: output });
   const productionDirectory = defaultOutputDirectory(false, join(temp, 'separation'));
   const previewDirectory = defaultOutputDirectory(true, join(temp, 'separation'));
   check(defaultOutputDirectory(false) === join(root, 'dist') && defaultOutputDirectory(true) === join(root, 'dist-preview'), '正式与预览的默认目录必须独立');
-  await buildSite({ configPath, outputDir: productionDirectory });
+  await buildSite({ pricingSnapshotPath, configPath, outputDir: productionDirectory });
   const beforeIndex = await readFile(join(productionDirectory, 'index.html'), 'utf8');
   const beforeSitemap = await readFile(join(productionDirectory, 'sitemap.xml'), 'utf8');
+  const missingSnapshotPath = join(temp, 'absent-pricing.json');
+  await assert.rejects(buildSite({ configPath, pricingSnapshotPath: missingSnapshotPath, outputDir: productionDirectory })); checks++;
+  check(await readFile(join(productionDirectory, 'index.html'), 'utf8') === beforeIndex && await readFile(join(productionDirectory, 'sitemap.xml'), 'utf8') === beforeSitemap, '缺少核价快照时拒绝正式构建，保留旧产物供明确回滚');
+  const unpricedOutput = join(temp, 'unpriced-preview');
+  await buildSite({ configPath, pricingSnapshotPath: missingSnapshotPath, outputDir: unpricedOutput, preview: true });
+  const unpriced = await readFile(pageFile(unpricedOutput, '/pricing/'), 'utf8');
+  check(unpriced.includes('尚未核价') && !unpriced.includes('class="price-value"') && !unpriced.includes('attribution.js') && unpriced.includes('noindex, nofollow'), '无价预览明确说明状态，不伪造价格或跟踪');
   const beforeArticles = await Promise.all(routes.slice(1).map(route => readFile(pageFile(productionDirectory, route), 'utf8')));
-  await buildSite({ configPath, outputDir: previewDirectory, preview: true });
+  await buildSite({ pricingSnapshotPath, configPath, outputDir: previewDirectory, preview: true });
   check((await readFile(join(productionDirectory, 'index.html'), 'utf8')) === beforeIndex && beforeIndex.includes('rel="canonical"'), '预览构建不能修改正式 HTML 与 canonical');
   check((await readFile(join(productionDirectory, 'sitemap.xml'), 'utf8')) === beforeSitemap, '预览构建不能删除或修改正式 sitemap');
   for (const [index, route] of routes.slice(1).entries()) check((await readFile(pageFile(productionDirectory, route), 'utf8')) === beforeArticles[index], `预览不能改写正式文章：${route}`);
@@ -81,7 +94,7 @@ try {
     const codeBlocks = (document.match(/<pre\b/gu) || []).length;
     check((document.match(/data-copy/gu) || []).length === codeBlocks && (document.match(/role="status"/gu) || []).length === codeBlocks, `每段代码都有自己的复制按钮和反馈：${route}`);
   }
-  check(titles.size === 4 && descriptions.size === 4 && headings.size === 4, '四个页面的标题、描述及 H1 必须各自唯一');
+  check(titles.size === routes.length && descriptions.size === routes.length && headings.size === routes.length, '所有页面的标题、描述及 H1 必须各自唯一');
   check(documents.get('/guides/claude-code/').includes('ANTHROPIC_AUTH_TOKEN') && documents.get('/guides/claude-code/').includes('Remove-Item Env:ANTHROPIC_API_KEY') && documents.get('/guides/claude-code/').includes('set &quot;ANTHROPIC_API_KEY=&quot;') && documents.get('/guides/claude-code/').includes('unset ANTHROPIC_API_KEY'), 'CLI 示例只选 AUTH_TOKEN，并清理当前终端的旧 API_KEY');
   check(html.includes(`href="${fixture.registerUrl}"`) && html.includes('注册不赠送余额') && html.includes('10 USDT') && html.includes('COMPLETED'), '首页使用真实注册入口与充值条件');
   const hero = html.match(/<section class="hero[\s\S]*?<\/section>/u)?.[0] || '';
@@ -111,7 +124,7 @@ try {
   check(html.includes('  --data @- &lt;&lt;JSON') && html.includes('&quot;model&quot;: &quot;${MODEL_ID}&quot;'), 'cURL JSON 必须保留 shell 环境变量和 here-document');
   check(html.includes('https://api.sub2api-demo.dev/v1/messages'), '请求地址必须来自 HTTPS 配置');
   check(!html.includes('YOUR_API_HOST'), '填写基础地址后，参数对照与请求示例都不能残留占位地址');
-  await buildSite({ configPath, outputDir: output, preview: true });
+  await buildSite({ pricingSnapshotPath, configPath, outputDir: output, preview: true });
   const preview = await readFile(join(output, 'index.html'), 'utf8');
   check(preview.includes('content="noindex, nofollow"'), '预览必须 noindex');
   check(!preview.includes('application/ld+json'), '预览不能生成假地址的结构数据');
@@ -128,7 +141,7 @@ try {
   const disabledConfig = join(temp, 'disabled-config.json');
   const disabledOutput = join(temp, 'disabled');
   await writeFile(disabledConfig, JSON.stringify({ ...real, analytics: { enabled: false } }));
-  await buildSite({ configPath: disabledConfig, outputDir: disabledOutput });
+  await buildSite({ pricingSnapshotPath, configPath: disabledConfig, outputDir: disabledOutput });
   for (const route of routes) check(!(await readFile(pageFile(disabledOutput, route), 'utf8')).includes('attribution.js') && !(await readFile(pageFile(disabledOutput, route), 'utf8')).includes('data-acquisition'), '显式关闭计量时不输出脚本或控件：' + route);
   await assert.rejects(access(join(disabledOutput, 'assets', 'attribution.js'))); checks++;
   check(validateConfig({ ...real, analytics: undefined }).analytics.enabled === false, '未配置来源计量时默认关闭');
@@ -146,7 +159,7 @@ try {
   reject({ contact: { label: '联系', href: 'javascript:alert(1)' } }, true);
   const malicious = { ...real, brandName: '<script>alert("brand")</script>', description: '" onload="alert(1)', pricingNote: '<img src=x onerror=alert(1)>', contact: { label: '<b>联系</b>', href: 'https://contact.sub2api-demo.dev/?q="' }, apiBaseUrl: "https://api.sub2api-demo.dev/path'quoted" };
   await writeFile(configPath, JSON.stringify(malicious));
-  await buildSite({ configPath, outputDir: output, preview: true });
+  await buildSite({ pricingSnapshotPath, configPath, outputDir: output, preview: true });
   const escaped = await readFile(join(output, 'index.html'), 'utf8');
   check(!escaped.includes('<script>alert(') && !escaped.includes('<img src=x') && !escaped.includes('<b>联系</b>'), '配置文本必须 HTML 转义');
   check(escaped.includes('&lt;script&gt;') && escaped.includes('&lt;img'), '转义后仍保留原文');
@@ -156,24 +169,24 @@ try {
   check(decodeHtml(escapedCli).includes("$env:ANTHROPIC_BASE_URL = 'https://api.sub2api-demo.dev/path''quoted'"), 'PowerShell 地址必须使用单引号并将内部单引号加倍');
   check(decodeHtml(escapedCli).includes("export ANTHROPIC_BASE_URL='https://api.sub2api-demo.dev/path'\\''quoted'"), 'bash CLI 地址保留 shell 字面量转义');
   await writeFile(configPath, JSON.stringify({ ...real, apiBaseUrl: 'https://api.sub2api-demo.dev/$(echo-danger)%PATH%!TEMP!^' }));
-  await buildSite({ configPath, outputDir: output, preview: true });
+  await buildSite({ pricingSnapshotPath, configPath, outputDir: output, preview: true });
   const shellAttack = decodeHtml(await readFile(pageFile(output, '/guides/claude-code/'), 'utf8'));
   check(shellAttack.includes("$env:ANTHROPIC_BASE_URL = 'https://api.sub2api-demo.dev/$(echo-danger)%PATH%!TEMP!^'"), 'PowerShell 不得将 URL 的 $() 放进可展开的双引号');
   check(shellAttack.includes('set "ANTHROPIC_BASE_URL=https://YOUR_API_HOST"') && shellAttack.includes('此 CMD 片段未直接插入该地址'), 'CMD 不得插入可展开或转义的地址，必须标明安全占位');
   const metadataAttack = { ...real, brandName: '</script><script>alert("schema")</script>' + String.fromCharCode(0x2028, 0x2029) + 'end', googleSiteVerification: 'token" /><script>alert("verification")</script>' };
   await writeFile(configPath, JSON.stringify(metadataAttack));
-  await buildSite({ configPath, outputDir: output });
+  await buildSite({ pricingSnapshotPath, configPath, outputDir: output });
   const metadataHtml = await readFile(join(output, 'index.html'), 'utf8');
   const safeSchemaText = metadataHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/u)[1];
   check(JSON.parse(safeSchemaText).name === metadataAttack.brandName && !safeSchemaText.includes('<') && !/[\u2028\u2029]/u.test(safeSchemaText), 'JSON-LD 必须可还原名称并安全转义 script 结束符与 Unicode 分隔符');
   check(metadataHtml.includes('name="google-site-verification" content="token&quot; /&gt;&lt;script&gt;') && !metadataHtml.includes('<script>alert("verification")'), '站点验证值必须安全转义为单个 meta 属性');
-  await buildSite({ configPath, outputDir: output, preview: true });
+  await buildSite({ pricingSnapshotPath, configPath, outputDir: output, preview: true });
   check(!(await readFile(join(output, 'index.html'), 'utf8')).includes('application/ld+json'), '即使填写正式域名，预览仍不输出结构数据');
-  for (const file of ['assets/app.js', 'assets/attribution.js', 'scripts/build.mjs', 'scripts/preview.mjs', 'scripts/check-attribution.mjs']) {
+  for (const file of ['assets/app.js', 'assets/attribution.js', 'scripts/build.mjs', 'scripts/preview.mjs', 'scripts/check-attribution.mjs', 'scripts/pricing.mjs', 'scripts/sync-pricing.mjs', 'scripts/check-pricing.mjs']) {
     const result = spawnSync(process.execPath, ['--check', join(root, file)], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr); checks++;
   }
-  console.log(`检查通过：${checks} 项（4 页唯一元信息、sitemap、内链与锚点、预览隔离、第一方来源/停用/超时、URL、转义、资源和 JS 语法）。`);
+  console.log(`检查通过：${checks} 项（${routes.length} 页唯一元信息、sitemap、内链与锚点、预览隔离、第一方来源/停用/超时、URL、转义、资源和 JS 语法）。`);
 } finally {
   const resolved = resolve(temp);
   const base = resolve(tmpdir()) + sep;

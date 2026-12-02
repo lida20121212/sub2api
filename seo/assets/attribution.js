@@ -1,7 +1,7 @@
 export const RECORD_KEY = 'qiaolu_acquisition_v1';
 export const OPTOUT_KEY = 'qiaolu_acquisition_optout';
 export const FIRST_TOUCH_TTL = 30 * 24 * 60 * 60 * 1000;
-const LANDING_PAGES = new Set(['/', '/guides/claude-code/', '/guides/base-url/', '/guides/usdt-trc20-recharge/']);
+const LANDING_PAGES = new Set(['/', '/pricing/', '/guides/claude-code/', '/guides/base-url/', '/guides/usdt-trc20-recharge/']);
 const SOURCES = new Set(['google_organic', 'other_search', 'referral', 'direct']);
 const POSITIONS = new Set(['header', 'hero', 'guide_next', 'steps', 'footer', 'closing', 'other']);
 // Deliberately explicit: lookalike domains and arbitrary subdomains are not Google.

@@ -6,7 +6,7 @@
   "apiBaseUrl": "https://api.qiaoluapi.com",
   "pageTitle": "Claude API 中转与 Claude Code 接入 - 桥路 API",
   "description": "桥路 API 的 Claude 中转接入说明：注册、USDT TRC20 充值、创建 API Key，再配置 Claude Code CLI。公开文档解释 Base URL、请求路径和充值订单核对，注册无赠送。",
-  "pricingNote": "输入、输出与缓存分别计费；实际单价与倍率请登录控制台核对。",
+  "pricingNote": "输入、输出与缓存分开计费。公开价格页展示已核验分组的标准时段报价；个人倍率与实际计费请在控制台核对。",
   "contact": {
     "label": "联系客服",
     "href": ""

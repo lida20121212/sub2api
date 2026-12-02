@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
+import { pages } from './build.mjs';
 import { initAttribution, classifySource, validRecord, RECORD_KEY, OPTOUT_KEY, FIRST_TOUCH_TTL } from '../assets/attribution.js';
 
 const site = 'https://qiaoluapi.com';
@@ -81,6 +82,15 @@ export async function checkAttribution() {
   equal(classifySource('not a URL', site), 'direct', 'Malformed input is not search');
   equal(classifySource('https://community.test/topic', site), 'referral', 'Other websites are referral');
 
+  for (const page of pages) {
+    const landing = browser({ pathname: page.path });
+    initAttribution(landing.env);
+    await flush();
+    equal(landing.requests[0]?.payload.landing_page, page.path, 'Every generated canonical page is an allowed first-touch landing');
+    const next = browser({ values: landing.values, pathname: '/' });
+    initAttribution(next.env); await flush();
+    equal(JSON.parse(next.values.get(RECORD_KEY)).landing_page, page.path, 'Navigation retains the actual first landing');
+  }
   const first = browser();
   initAttribution(first.env);
   const immediately = first.signup.map(link => link.href);

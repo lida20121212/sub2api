@@ -1,6 +1,6 @@
 FROM node:22-alpine AS build
 WORKDIR /site
-COPY package.json site.config.json ./
+COPY package.json site.config.json pricing.snapshot.json ./
 COPY scripts ./scripts
 COPY src ./src
 COPY assets ./assets

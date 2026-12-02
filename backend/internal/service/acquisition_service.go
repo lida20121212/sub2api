@@ -58,7 +58,7 @@ func ValidAcquisitionVisit(source, path string) bool {
 		return false
 	}
 	switch path {
-	case "/", "/guides/claude-code/", "/guides/base-url/", "/guides/usdt-trc20-recharge/":
+	case "/", "/guides/claude-code/", "/guides/base-url/", "/guides/usdt-trc20-recharge/", "/pricing/":
 		return true
 	}
 	return false

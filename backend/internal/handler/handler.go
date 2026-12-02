@@ -47,6 +47,7 @@ type AdminHandlers struct {
 
 // Handlers contains all HTTP handlers
 type Handlers struct {
+	PublicPricing    *PublicPricingHandler
 	Acquisition      *AcquisitionHandler
 	Auth             *AuthHandler
 	User             *UserHandler

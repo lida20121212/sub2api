@@ -20,6 +20,12 @@ func RegisterModelPlazaRoutes(
 	settingService *service.SettingService,
 	panelRateLimiter *middleware.PanelRateLimiter,
 ) {
+	// A separate fixed-selection quote endpoint, independent from the optional
+	// channel-based plaza inventory. No account or login data is exposed.
+	if h.PublicPricing != nil {
+		v1.GET("/public-pricing", panelRateLimiter.PublicIP(), middleware.BackendModeUserGuard(settingService), h.PublicPricing.Get)
+	}
+
 	plaza := v1.Group("/model-plaza")
 	plaza.Use(panelRateLimiter.PublicIP())
 	plaza.Use(gin.HandlerFunc(optionalJWT))

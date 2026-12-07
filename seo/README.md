@@ -49,7 +49,7 @@ API 基础地址为空只会生成示例地址，不会发送请求；正式运�
 
 - `src/layout.html`：共用 head、导航及页脚。
 - `src/index.html`：首页服务来源、注册→充值→创建 Key→CLI 流程、计费与 HTTP 示例。
-- `src/claude-code.html`：三种终端配置、同窗口重启、`/status` 与登录提示排查。
+- `src/claude-code.html`：Windows / macOS / Linux 安装、版本与 doctor 检查、三种终端配置、用户 settings.json 合并、实际调用验证及登录/请求排错。
 - `src/base-url.html`：根地址、请求路径、客户端差异和最小 HTTP 请求。
 - `src/pricing.html`：选定公开分组的核价快照、请求模型 ID、完整 Token 档位与缓存类别。
 - `scripts/pricing.mjs` / `scripts/sync-pricing.mjs`：报价白名单投影、校验、渲染与只读同步。
@@ -57,7 +57,9 @@ API 基础地址为空只会生成示例地址，不会发送请求；正式运�
 - `scripts/build.mjs`：页面路由清单、独立元信息、安全模板渲染及资源版本。
 - `assets/`：蓝白响应式样式、通用 favicon 和复制脚本。
 
-CLI 使用 `ANTHROPIC_AUTH_TOKEN`（Bearer），直接 HTTP 示例使用自定义 `API_KEY` 变量配合 `x-api-key`。不要让新手同时设置 CLI 的两个鉴权变量。终端语法与变量含义依据 Claude Code 官方[网关文档](https://code.claude.com/docs/en/llm-gateway-connect)和[环境变量文档](https://code.claude.com/docs/en/env-vars)；不声称测试了所有版本、扩展或客户端。指南中的模型 ID 为控制台取值占位；价格页仅列由公开报价接口核实的本站请求 ID，不据此声明官方命名或客户端兼容。
+CLI 使用 `ANTHROPIC_AUTH_TOKEN`（Bearer），直接 HTTP 示例使用自定义 `API_KEY` 变量配合 `x-api-key`。不要让新手同时设置 CLI 的两个鉴权变量。安装、终端语法与配置依据 Claude Code 官方[安装文档](https://code.claude.com/docs/zh-CN/setup)、[网关文档](https://code.claude.com/docs/zh-CN/llm-gateway-connect)和[设置文件文档](https://code.claude.com/docs/zh-CN/settings)；不声称测试了所有版本、扩展或客户端。指南中的模型 ID 为控制台取值占位；价格页仅列由公开报价接口核实的本站请求 ID，不据此声明官方命名或客户端兼容。
+
+安装指南只展示官方安装命令，不由本站构建或检查实际执行。原生 Windows 不要求 Node.js / WSL；PowerShell 与 WinGet 安装选一种。用户 settings.json 示例仅为 env 合并参考，保留已有配置，不将个人密钥放入共享项目设置或 Git。同名 settings env 值可覆盖 shell；修改后需重启核对。`/status` 只检查配置，实际回复与对应使用记录才验证接入；测试请求有用量费用，本地检查不发起收费调用。中文名称仅在首段和一处 FAQ 自然说明，不新建同义 URL 或 meta keywords。
 
 正文保留独立第三方、与 Anthropic 无隶属关系及 Claude Pro / Max 订阅账号转接事实。注册无赠送，USDT TRC20 最低面额为 10 USDT，费用和随机尾数以订单页为准；订单 `COMPLETED` 才算充值成功。不要把过去的小额测试付款当成正式最低面额。不要加入 TG 地址、真实密钥、付款地址/二维码或用户截图。
 
@@ -132,7 +134,7 @@ Docker 静态镜像不提供上述后端接口。外层 HTTPS 代理（如现有
 | --- | --- | --- |
 | `/` | Claude API 中转怎么注册和开通、Claude Code 平台 API Key 怎么获取、桥路 API 注册 | 邮箱注册与验证、平台 Key 获取及费用条件；用邮箱注册后按控制台准备账号 |
 | `/pricing/` | Claude API 中转价格、输入输出和缓存计费、Token 档位 | 展示实际计费解析器返回的公开分组快照与适用边界，不使用官方参考价或最低价承诺 |
-| `/guides/claude-code/` | Claude Code 中转配置、PowerShell 环境变量、Not logged in | 终端跳转、继承与重启、`/status` 及登录排查；已有密钥直接配置，新用户注册后充值并创建密钥 |
+| `/guides/claude-code/` | Claude Code 安装教程、Windows 安装、中转 API 配置、API Key 配置、Not logged in | 官方原生安装入口、本地诊断、终端与用户配置、真实回复和使用记录验证、401/403/404/429 排错；已有密钥直接配置，新用户注册后充值并创建密钥 |
 | `/guides/base-url/` | Claude API Base URL 怎么填、地址要不要带 /v1、/v1/messages | 根地址与完整路径、客户端差异、最小请求；已有账号核对参数，新用户注册获取平台密钥 |
 | `/guides/usdt-trc20-recharge/` | 桥路 API USDT TRC20 充值、Claude API 中转充值、最低充值 10 USDT | 只解释本站订单；区分最低面额与转出金额、确认入账后准备平台 Key；已付用户先核验原付款 |
 
@@ -173,7 +175,7 @@ POST /_acquisition/clicks
 
 历史记录：2026-11-30 首次检查时，Claude Code 指南已编入索引，Base URL 与充值指南仍为“已找到 - 目前尚未建立索引”。2026-12-01 本轮整理时，四个规范 URL 已逐一通过网址检查确认收录，sitemap 处理成功并发现四页；索引汇总报告仍有处理延迟。此次新增的 `/pricing/` 不在该历史结果内，需发布后单独检查，不能把原四页状态当作新页已收录。
 
-本轮没有可用于选定转化关键词的查询词明细，样本不足以评价排名或注册充值效果。上表是依据本站真实使用流程拟定的候选意图，不是已经带来搜索访问或付费的关键词清单。注册/API Key FAQ、地址速查及充值金额问答均复用既有页面，不新增同义 URL；Claude Code 页的已收录标题保持不变。站内私有转化报表和 Google 账号信息不写入公开仓库。
+本轮没有可用于选定转化关键词的查询词明细，样本不足以评价排名或注册充值效果。上表是依据本站真实使用流程拟定的候选意图，不是已经带来搜索访问或付费的关键词清单。注册/API Key FAQ、地址速查及充值金额问答均复用既有页面，不新增同义 URL；Claude Code 页扩充安装与持久配置后同步调整标题和描述，保留既有规范 URL；标题变化不代表排名或重新收录保证。站内私有转化报表和 Google 账号信息不写入公开仓库。
 
 ## Google Search Console 上线检查
 

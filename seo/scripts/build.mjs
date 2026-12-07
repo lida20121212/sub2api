@@ -62,7 +62,7 @@ export const defaultOutputDirectory = (preview, base = root) => join(base, previ
 export const pages = [
   { path: '/', template: 'index.html', label: '首页' },
   { path: '/pricing/', template: 'pricing.html', label: 'Claude API 公开价格', title: 'Claude API 中转价格：输入输出与缓存分档计费', description: '查看桥路 API 已核验公开标准分组的 Claude API 中转报价快照：精确请求模型 ID、输入侧上下文档位、输入输出与各类缓存 USD/百万 Token 单价，以及核价时间和适用范围。', summary: '按实际公开分组核对输入、输出、缓存与上下文档位。', action: '查看价格' },
-  { path: '/guides/claude-code/', template: 'claude-code.html', label: 'Claude Code 中转配置', title: 'Claude Code 中转配置与 Not logged in 排查', description: '按 Windows PowerShell、CMD 或 bash 设置 Claude Code 的 Base URL 与鉴权变量，从同一终端重启，用 /status 核对配置并排查 Not logged in。', summary: '选择 PowerShell、CMD 或 bash 配置环境变量，排查 Not logged in 登录提示。' },
+  { path: '/guides/claude-code/', template: 'claude-code.html', label: 'Claude Code 安装与中转配置', title: 'Claude Code 安装与中转 API 配置教程', description: '从 Windows PowerShell、CMD 到 macOS/Linux 的 Claude Code 安装教程，说明 API Key 配置、Base URL、用户 settings.json、实际调用验证与 Not logged in、401/403/404/429 排错。', summary: '安装 CLI，配置中转地址与 API Key，验证实际回复并排查登录和请求错误。' },
   { path: '/guides/base-url/', template: 'base-url.html', label: 'Claude API Base URL 怎么填', title: 'Claude API Base URL 怎么填：根地址与 /v1/messages', description: '分清 Claude API 根地址、Base URL 与 /v1/messages 完整路径，了解客户端追加路径的差异，用最小 cURL 请求检查密钥、模型 ID 和响应。', summary: '分清根地址与请求路径，发送一条最小 HTTP 请求。' },
   { path: '/guides/usdt-trc20-recharge/', template: 'usdt-trc20-recharge.html', label: '桥路 API USDT TRC20 充值', title: 'Claude API 中转充值：USDT TRC20 金额与到账', description: '使用桥路 API 的 Claude API 中转或 Claude Code 接入前，核对 USDT TRC20 充值流程、10 USDT 最低面额与完整应付金额的区别、随机尾数、COMPLETED 状态及充值后创建平台 API Key 的步骤。', summary: '核对网络、精确金额与订单状态，避免重复支付。' }
 ];
@@ -75,7 +75,7 @@ const render = (template, values) => template.replace(/\{\{([a-zA-Z]+)\}\}/gu, (
   return values[key];
 });
 const cards = list => `<div class="guide-grid">${list.map(page => `<a class="guide-card" href="${page.path}"><h3>${escapeHtml(page.label)}</h3><p>${escapeHtml(page.summary)}</p><span class="text-link">${escapeHtml(page.action || '阅读指南')}</span></a>`).join('')}</div>`;
-const codePanel = (label, code) => `<div class="code-panel"><div class="code-toolbar"><span class="mono">${escapeHtml(label)}</span><button type="button" data-copy>复制示例</button></div><pre tabindex="0" aria-label="${escapeHtml(label)} 配置示例"><code>${escapeHtml(code)}</code></pre><div class="code-footer"><span>先替换示例参数</span><span class="copy-status" role="status" aria-live="polite"></span></div></div>`;
+const codePanel = (label, code, hint = '先替换示例参数') => `<div class="code-panel"><div class="code-toolbar"><span class="mono">${escapeHtml(label)}</span><button type="button" data-copy>复制示例</button></div><pre tabindex="0" aria-label="${escapeHtml(label)} 配置示例"><code>${escapeHtml(code)}</code></pre><div class="code-footer"><span>${escapeHtml(hint)}</span><span class="copy-status" role="status" aria-live="polite"></span></div></div>`;
 
 export async function buildSite({ configPath = join(root, 'site.config.json'), pricingSnapshotPath = join(root, 'pricing.snapshot.json'), outputDir, preview = false } = {}) {
   outputDir ??= defaultOutputDirectory(preview);
@@ -114,6 +114,14 @@ export async function buildSite({ configPath = join(root, 'site.config.json'), p
   const powershell = ["Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue", `$env:ANTHROPIC_BASE_URL = ${powershellQuote(apiOrigin)}`, `$env:ANTHROPIC_AUTH_TOKEN = '${credentials}'`, `$env:ANTHROPIC_MODEL = '${model}'`, 'claude'].join('\n');
   const cmd = ['set "ANTHROPIC_API_KEY="', `set "ANTHROPIC_BASE_URL=${cmdBase}"`, `set "ANTHROPIC_AUTH_TOKEN=${credentials}"`, `set "ANTHROPIC_MODEL=${model}"`, 'claude'].join('\n');
   const bash = ['unset ANTHROPIC_API_KEY', `export ANTHROPIC_BASE_URL=${shellQuote(apiOrigin)}`, `export ANTHROPIC_AUTH_TOKEN='${credentials}'`, `export ANTHROPIC_MODEL='${model}'`, 'claude'].join('\n');
+  const settings = JSON.stringify({ env: { ANTHROPIC_BASE_URL: apiOrigin, ANTHROPIC_AUTH_TOKEN: credentials, ANTHROPIC_MODEL: model } }, null, 2);
+  Object.assign(values, {
+    installPowershellCode: codePanel('PowerShell 原生安装', 'irm https://claude.ai/install.ps1 | iex', '仅在 PowerShell 中执行'),
+    installWingetCode: codePanel('Windows WinGet 安装', 'winget install Anthropic.ClaudeCode', 'CMD / PowerShell，选一种安装方式'),
+    installBashCode: codePanel('macOS / Linux 原生安装', 'curl -fsSL https://claude.ai/install.sh | bash', '在对应系统的终端执行'),
+    installCheckCode: codePanel('安装检查', 'claude --version\nclaude doctor', '在安装后新开的终端中执行'),
+    settingsCode: codePanel('用户 settings.json 的 env 示例', settings, '先替换占位值，再合并；勿覆盖现有文件')
+  });
   Object.assign(values, { pricingQuote, consoleUrl: escapeHtml(config.consoleUrl), registerUrl: escapeHtml(config.registerUrl), stylesUrl: `/assets/styles.css?v=${assetVersions['styles.css']}`, appUrl: `/assets/app.js?v=${assetVersions['app.js']}`, contactMarkup, verification, apiBaseExample: escapeHtml(apiOrigin), apiBaseLabel: config.apiBaseUrl ? '已配置的基础地址' : '示例地址，需替换', robots: preview ? 'noindex, nofollow' : 'index, follow', snippet: escapeHtml(snippet), httpCode: codePanel('cURL / bash', snippet), powershellCode: codePanel('Windows PowerShell', powershell), cmdCode: codePanel('Windows CMD', cmd), bashCode: codePanel('bash / zsh', bash), guideCards: cards(pages.slice(1)), exampleLabel: config.apiBaseUrl ? '请求结构示例' : '示例地址 · 请先替换为 HTTPS 接口地址', previewNotice: preview ? '<div class="preview-notice" role="note">页面预览 · 此版本不参与搜索收录。</div>' : '' });
   values.cmdFallbackNote = cmdSafe ? '' : '<p class="article-note">当前配置的地址含 CMD 可能特殊处理的字符，此 CMD 片段未直接插入该地址，改用占位值。请优先选择上面的 PowerShell 或下面的 bash 示例；不要未经核对运行占位地址。</p>';
   values.attributionScript = tracking ? '<script type="module" src="/assets/attribution.js?v=' + assetVersions['attribution.js'] + '"></script>' : '';

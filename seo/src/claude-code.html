@@ -1,6 +1,11 @@
 <article class="article wrap">
   {{breadcrumbs}}
   <header class="article-header"><p class="eyebrow">安装与终端接入指南</p><h1>Claude Code 安装、配置与常见错误排查</h1><p class="article-lead">Claude 常被音译为“克劳德”，本教程介绍它的编程工具 Claude Code。本页从 Windows、macOS 和 Linux 安装开始，说明桥路 API 的 API Key 配置、同窗口启动与持久保存，再逐项排查 Not logged in、地址和请求错误。已有 CLI 的用户可直接跳到<a href="#terminal">终端配置</a>。</p></header>
+  <aside class="article-note article-entry" aria-label="按当前准备情况继续">
+    <p><strong>已有 API Key？</strong><a href="#terminal">直接查看终端配置</a>。</p>
+    <p><strong>准备使用桥路 API？</strong>先<a href="/pricing/">查看模型与价格</a>，再<a href="{{registerUrl}}">用邮箱注册</a>。</p>
+    <p class="signup-terms">注册不赠送余额；USDT TRC20 最低充值面额为 10 USDT，具体实付金额以订单页为准。</p>
+  </aside>
   <nav class="article-toc" aria-label="本文目录"><strong>本文内容</strong><a href="#install">安装 Claude Code</a><a href="#prepare">准备账号与密钥</a><a href="#terminal">三种终端配置</a><a href="#verify">验证实际调用</a><a href="#persistent">持久配置</a><a href="#login">登录与请求排错</a><a href="#faq">常见问题</a></nav>
   <section id="install"><h2>Claude Code 安装：按操作系统选一种方式</h2><p>以下是官方提供的安装入口；安装需要能访问官方下载服务。原生安装不需要先装 Node.js，Windows 也不必先装 WSL。系统版本、架构和网络要求请以<a href="https://code.claude.com/docs/zh-CN/setup">官方安装说明</a>为准。本页针对终端 CLI，其他界面需单独核对。</p>
     <h3 id="install-windows">Windows 安装：PowerShell 或 CMD</h3><p>如果提示符以 <code>PS</code> 开头，可在普通用户 PowerShell 窗口运行下面的原生安装命令，无需先以管理员身份打开终端。建议安装 <a href="https://git-scm.com/downloads/win">Git for Windows</a>以使用 Bash 工具；Git 并非原生安装的必需条件。</p>{{installPowershellCode}}

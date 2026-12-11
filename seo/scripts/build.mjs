@@ -102,6 +102,31 @@ export async function buildSite({ configPath = join(root, 'site.config.json'), p
     '}',
     'JSON'
   ].join('\n');
+  const httpPowershell = [
+    "$API_KEY = 'YOUR_API_KEY_FROM_CONSOLE'",
+    "$MODEL_ID = 'YOUR_MODEL_ID_FROM_CONSOLE'",
+    '',
+    '$requestBody = @{',
+    '  model = $MODEL_ID',
+    '  max_tokens = 128',
+    "  messages = @(@{ role = 'user'; content = 'Hello' })",
+    '} | ConvertTo-Json -Depth 5',
+    '',
+    '$requestParams = @{',
+    `  Uri = ${powershellQuote(`${apiOrigin}/v1/messages`)}`,
+    "  Method = 'Post'",
+    '  Headers = @{',
+    "    'x-api-key' = $API_KEY",
+    "    'anthropic-version' = '2023-06-01'",
+    '  }',
+    "  ContentType = 'application/json; charset=utf-8'",
+    '  Body = [System.Text.Encoding]::UTF8.GetBytes($requestBody)',
+    '  TimeoutSec = 60',
+    '  UseBasicParsing = $true',
+    '}',
+    '$response = Invoke-RestMethod @requestParams',
+    '$response | ConvertTo-Json -Depth 10'
+  ].join('\n');
   const verification = config.googleSiteVerification ? `<meta name="google-site-verification" content="${escapeHtml(config.googleSiteVerification)}">` : '';
   const contactMarkup = config.contact.href ? `<a href="${escapeHtml(config.contact.href)}">${escapeHtml(config.contact.label)}</a>` : '';
   const values = Object.fromEntries(textKeys.map(key => [key, escapeHtml(config[key])]));
@@ -119,7 +144,10 @@ export async function buildSite({ configPath = join(root, 'site.config.json'), p
     installPowershellCode: codePanel('PowerShell 原生安装', 'irm https://claude.ai/install.ps1 | iex', '仅在 PowerShell 中执行'),
     installWingetCode: codePanel('Windows WinGet 安装', 'winget install Anthropic.ClaudeCode', 'CMD / PowerShell，选一种安装方式'),
     installBashCode: codePanel('macOS / Linux 原生安装', 'curl -fsSL https://claude.ai/install.sh | bash', '在对应系统的终端执行'),
+    updateWingetCode: codePanel('WinGet 更新', 'winget upgrade Anthropic.ClaudeCode', '仅用于通过 WinGet 安装的版本；先退出 CLI'),
     installCheckCode: codePanel('安装检查', 'claude --version\nclaude doctor', '在安装后新开的终端中执行'),
+    reviewedDate: '2026-12-10',
+    httpPowershellCode: codePanel('HTTP / PowerShell 5.1 与 7', httpPowershell, '先替换密钥和模型 ID；执行会产生用量费用'),
     settingsCode: codePanel('用户 settings.json 的 env 示例', settings, '先替换占位值，再合并；勿覆盖现有文件')
   });
   Object.assign(values, { pricingQuote, consoleUrl: escapeHtml(config.consoleUrl), registerUrl: escapeHtml(config.registerUrl), stylesUrl: `/assets/styles.css?v=${assetVersions['styles.css']}`, appUrl: `/assets/app.js?v=${assetVersions['app.js']}`, contactMarkup, verification, apiBaseExample: escapeHtml(apiOrigin), apiBaseLabel: config.apiBaseUrl ? '已配置的基础地址' : '示例地址，需替换', robots: preview ? 'noindex, nofollow' : 'index, follow', snippet: escapeHtml(snippet), httpCode: codePanel('cURL / bash', snippet), powershellCode: codePanel('Windows PowerShell', powershell), cmdCode: codePanel('Windows CMD', cmd), bashCode: codePanel('bash / zsh', bash), guideCards: cards(pages.slice(1)), exampleLabel: config.apiBaseUrl ? '请求结构示例' : '示例地址 · 请先替换为 HTTPS 接口地址', previewNotice: preview ? '<div class="preview-notice" role="note">页面预览 · 此版本不参与搜索收录。</div>' : '' });

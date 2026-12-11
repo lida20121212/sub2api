@@ -101,6 +101,13 @@ try {
   check(hero.includes('注册不赠送余额') && hero.includes('10 USDT') && hero.includes('/guides/usdt-trc20-recharge/#order'), '首页首屏明确注册和充值条件并可查看详情');
   const cliDocument = documents.get('/guides/claude-code/');
   for (const terminal of ['powershell', 'cmd', 'bash']) check(cliDocument.includes(`href="#${terminal}"`) && cliDocument.includes(`id="${terminal}"`), `终端选择可直达配置：${terminal}`);
+  const baseDocument = documents.get('/guides/base-url/');
+  for (const terminal of ['http-powershell', 'http-bash']) check(baseDocument.includes(`href="#${terminal}"`) && baseDocument.includes(`id="${terminal}"`), `HTTP 终端可直达各自请求：${terminal}`);
+  check(baseDocument.includes('Invoke-RestMethod @requestParams') && baseDocument.includes('UTF8.GetBytes($requestBody)') && baseDocument.includes('ConvertTo-Json -Depth 5') && baseDocument.includes('TimeoutSec = 60'), 'PowerShell HTTP 示例显式序列化 JSON、UTF-8 编码并限制超时');
+  const httpPowerCode = decodeHtml(baseDocument.match(/<h3 id="http-powershell">[\s\S]*?<pre[^>]*><code>([\s\S]*?)<\/code>/u)[1]);
+  check(httpPowerCode.includes("Uri = 'https://api.sub2api-demo.dev/v1/messages'") && httpPowerCode.includes("'x-api-key' = $API_KEY") && httpPowerCode.includes("'anthropic-version' = '2023-06-01'") && httpPowerCode.includes("ContentType = 'application/json; charset=utf-8'") && !httpPowerCode.includes('ANTHROPIC_AUTH_TOKEN'), 'HTTP 示例使用配置地址和完整 x-api-key 请求头，不混入 CLI 凭据');
+  check(cliDocument.includes('href="#install-update"') && cliDocument.includes('id="install-update"') && cliDocument.includes('winget upgrade Anthropic.ClaudeCode') && cliDocument.includes('默认在后台自动更新'), '安装指南明确区分原生和 WinGet 更新方式并可直达');
+  for (const document of [cliDocument, baseDocument]) check(document.includes('<time datetime="2026-12-10">2026-12-10</time>') && document.includes('本次核对'), '核对日期及范围固定可见，不使用构建时间冒充实测');
   check((html.match(/<h1\b/gu) || []).length === 1, '只保留一个 H1');
   check(html.includes('lang="zh-CN"') && html.includes('<meta name="description"'), '语言与描述必须存在');
   check(html.includes('Claude Pro / Max') && html.includes('与 Anthropic 无隶属关系'), '保留真实服务边界');
@@ -165,6 +172,8 @@ try {
   check(escaped.includes('&lt;script&gt;') && escaped.includes('&lt;img'), '转义后仍保留原文');
   const rawCode = escaped.match(/<code id="request-code">([\s\S]*?)<\/code>/u)[1].replace(/&#39;/gu, "'").replace(/&quot;/gu, '"').replace(/&lt;/gu, '<').replace(/&gt;/gu, '>').replace(/&amp;/gu, '&');
   check(rawCode.includes("path'\\''quoted/v1/messages'"), 'API URL 中单引号必须按 shell 规则转义');
+  const escapedHttp = decodeHtml(await readFile(pageFile(output, '/guides/base-url/'), 'utf8'));
+  check(escapedHttp.includes("Uri = 'https://api.sub2api-demo.dev/path''quoted/v1/messages'"), 'HTTP PowerShell 地址的单引号必须加倍，复制后仍为字面量');
   const escapedCli = await readFile(pageFile(output, '/guides/claude-code/'), 'utf8');
   check(decodeHtml(escapedCli).includes("$env:ANTHROPIC_BASE_URL = 'https://api.sub2api-demo.dev/path''quoted'"), 'PowerShell 地址必须使用单引号并将内部单引号加倍');
   check(decodeHtml(escapedCli).includes("export ANTHROPIC_BASE_URL='https://api.sub2api-demo.dev/path'\\''quoted'"), 'bash CLI 地址保留 shell 字面量转义');
@@ -172,6 +181,8 @@ try {
   await buildSite({ pricingSnapshotPath, configPath, outputDir: output, preview: true });
   const shellAttack = decodeHtml(await readFile(pageFile(output, '/guides/claude-code/'), 'utf8'));
   check(shellAttack.includes("$env:ANTHROPIC_BASE_URL = 'https://api.sub2api-demo.dev/$(echo-danger)%PATH%!TEMP!^'"), 'PowerShell 不得将 URL 的 $() 放进可展开的双引号');
+  const httpShellAttack = decodeHtml(await readFile(pageFile(output, '/guides/base-url/'), 'utf8'));
+  check(httpShellAttack.includes("Uri = 'https://api.sub2api-demo.dev/$(echo-danger)%PATH%!TEMP!^/v1/messages'"), 'HTTP PowerShell 地址中的表达式语法不得展开执行');
   check(shellAttack.includes('set "ANTHROPIC_BASE_URL=https://YOUR_API_HOST"') && shellAttack.includes('此 CMD 片段未直接插入该地址'), 'CMD 不得插入可展开或转义的地址，必须标明安全占位');
   const metadataAttack = { ...real, brandName: '</script><script>alert("schema")</script>' + String.fromCharCode(0x2028, 0x2029) + 'end', googleSiteVerification: 'token" /><script>alert("verification")</script>' };
   await writeFile(configPath, JSON.stringify(metadataAttack));

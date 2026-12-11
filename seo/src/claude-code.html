@@ -1,18 +1,19 @@
 <article class="article wrap">
   {{breadcrumbs}}
-  <header class="article-header"><p class="eyebrow">安装与终端接入指南</p><h1>Claude Code 安装、配置与常见错误排查</h1><p class="article-lead">按 Windows PowerShell、CMD 或 macOS/Linux 安装 Claude Code，配置桥路 API 的 Base URL 与平台密钥，再核对实际回复和使用记录。配置后仍提示 Not logged in？可直接查看<a href="#login">登录与请求排错</a>。</p></header>
+  <header class="article-header"><p class="eyebrow">安装与终端接入指南</p><h1>Claude Code 安装、配置与常见错误排查</h1><p class="article-lead">按 Windows PowerShell、CMD 或 macOS/Linux 安装 Claude Code，配置桥路 API 的 Base URL 与平台密钥，再核对实际回复和使用记录。配置后仍提示 Not logged in？可直接查看<a href="#login">登录与请求排错</a>。</p><p class="article-note">说明核对：<time datetime="{{reviewedDate}}">{{reviewedDate}}</time>。本次核对安装入口与更新方式；CLI 配置和界面仍需按实际版本确认。</p></header>
   <aside class="article-note article-entry" aria-label="按当前准备情况继续">
     <p><strong>已有 API Key？</strong><a href="#terminal">直接查看终端配置</a>。</p>
     <p><strong>准备使用桥路 API？</strong>先<a href="/pricing/">查看模型与价格</a>，再<a href="{{registerUrl}}">用邮箱注册</a>。</p>
     <p class="signup-terms">注册不赠送余额；USDT TRC20 最低充值面额为 10 USDT，具体实付金额以订单页为准。</p>
   </aside>
-  <nav class="article-toc" aria-label="本文目录"><strong>本文内容</strong><a href="#install">安装 Claude Code</a><a href="#prepare">准备账号与密钥</a><a href="#terminal">三种终端配置</a><a href="#verify">验证实际调用</a><a href="#persistent">持久配置</a><a href="#login">登录与请求排错</a><a href="#faq">常见问题</a></nav>
+  <nav class="article-toc" aria-label="本文目录"><strong>本文内容</strong><a href="#install">安装 Claude Code</a><a href="#install-update">安装后如何更新</a><a href="#prepare">准备账号与密钥</a><a href="#terminal">三种终端配置</a><a href="#verify">验证实际调用</a><a href="#persistent">持久配置</a><a href="#login">登录与请求排错</a><a href="#faq">常见问题</a></nav>
   <section id="install"><h2>Claude Code 安装：按操作系统选一种方式</h2><p>以下是官方提供的安装入口；安装需要能访问官方下载服务。原生安装不需要先装 Node.js，Windows 也不必先装 WSL。系统版本、架构和网络要求请以<a href="https://code.claude.com/docs/zh-CN/setup">官方安装说明</a>为准。本页针对终端 CLI，其他界面需单独核对。</p>
     <h3 id="install-windows">Windows 安装：PowerShell 或 CMD</h3><p>如果提示符以 <code>PS</code> 开头，可在普通用户 PowerShell 窗口运行下面的原生安装命令，无需先以管理员身份打开终端。建议安装 <a href="https://git-scm.com/downloads/win">Git for Windows</a>以使用 Bash 工具；Git 并非原生安装的必需条件。</p>{{installPowershellCode}}
     <p>使用 CMD（没有 <code>PS</code> 前缀）时，可选下面的 WinGet 安装方式；它也适用于 PowerShell。两种方式选一种，不要重复安装。如果系统没有 <code>winget</code>，可换到 PowerShell 使用上面的原生安装方式。</p>{{installWingetCode}}
     <h3 id="install-unix">macOS / Linux 安装（bash 或 zsh）</h3><p>在对应系统的终端中运行；WSL 用户也应在 WSL 内执行，Windows 和 WSL 的安装与环境变量分开管理。</p>{{installBashCode}}
     <h3 id="install-check">安装后先检查版本与诊断</h3><p>安装完成后打开一个新终端，让 PATH 更新生效，再依次运行下面两条命令。版本号与诊断用于确认本地安装，不代表桥路 API 已连接。</p>{{installCheckCode}}
     <p class="article-note">若提示找不到 <code>claude</code>，先看安装程序是否完成，再确认安装目录已加入用户 PATH。原生安装通常为 Windows 的 <code>%USERPROFILE%\.local\bin</code> 或 macOS / Linux 的 <code>~/.local/bin</code>；路径以安装输出为准，保留 PATH 中原有条目。若安装下载被拒绝或被系统策略拦截，按<a href="https://code.claude.com/docs/zh-CN/troubleshooting">官方排错文档</a>核对网络与策略，不要通过关闭安全防护解决。CMD 不支持 <code>irm</code> 或 <code>$env:</code>。</p>
+    <h3 id="install-update">安装后如何更新 Claude Code</h3><p>按最初的安装方式更新。通过上述 PowerShell 或 macOS / Linux 原生脚本安装的版本，默认在后台自动更新，更新后重新启动 CLI 生效；若你或组织已修改更新策略，以实际设置为准。</p><p>通过 WinGet 安装的版本，默认需要手动升级。先退出正在运行的 Claude Code，再在原来使用的 PowerShell 或 CMD 终端运行下面的命令，避免 Windows 锁定正在使用的程序文件。</p>{{updateWingetCode}}<p>升级后重新运行 <code>claude --version</code> 和 <code>claude doctor</code>，核对当前版本与安装诊断；若多个安装路径并存，先确认终端实际启动的是哪一份，不要用重复安装替代排查。其他安装方式及自定义更新策略见<a href="https://code.claude.com/docs/zh-CN/setup#更新-claude-code">官方更新说明</a>。</p>
   </section>
   <section id="prepare"><h2>准备账号余额、API Key 与模型 ID</h2><p>在<a href="{{registerUrl}}">注册账号</a>后完成充值，再到<a href="{{consoleUrl}}">控制台</a>创建 API Key。注册不赠送余额；本站 USDT TRC20 充值最低面额为 10 USDT，具体实付金额以订单页为准。模型 ID 从控制台当前可用模型中复制，不要把模型显示名称直接当成请求 ID。费率可查看<a href="/pricing/">已核验公开价格</a>，个人权限与实际扣费仍以控制台为准。</p><p>本页 CLI 示例使用 <code>ANTHROPIC_AUTH_TOKEN</code>，对应 <code>Authorization: Bearer</code>；<a href="/guides/base-url/">直接 HTTP 示例</a>使用 <code>x-api-key</code> 请求头。两者都填本站创建的平台密钥，但不要同时给 CLI 设置两份凭据，也不要填账号密码或 Claude 订阅登录信息。</p></section>
   <section id="terminal"><h2>Claude Code 中转 API 配置：选择当前终端</h2><p>将密钥和模型 ID 占位值替换为控制台参数，保留英文引号，只复制对应终端的一组。本站 Base URL 为 <code>{{apiBaseExample}}</code>，不加 <code>/v1</code> 或 <code>/v1/messages</code>。示例先清除当前窗口的旧 <code>ANTHROPIC_API_KEY</code>，不会删除平台密钥；若设置文件仍有旧值，需一并检查<a href="#persistent">配置来源</a>。</p>

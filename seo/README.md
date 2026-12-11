@@ -50,7 +50,7 @@ API 基础地址为空只会生成示例地址，不会发送请求；正式运�
 - `src/layout.html`：共用 head、导航及页脚。
 - `src/index.html`：首页服务来源、注册→充值→创建 Key→CLI 流程、计费与 HTTP 示例。
 - `src/claude-code.html`：Windows / macOS / Linux 安装、版本与 doctor 检查、三种终端配置、用户 settings.json 合并、实际调用验证及登录/请求排错。
-- `src/base-url.html`：根地址、请求路径、客户端差异和最小 HTTP 请求。
+- `src/base-url.html`：根地址、请求路径、客户端差异，以及 PowerShell / bash 最小 HTTP 请求。
 - `src/pricing.html`：选定公开分组的核价快照、请求模型 ID、完整 Token 档位与缓存类别。
 - `scripts/pricing.mjs` / `scripts/sync-pricing.mjs`：报价白名单投影、校验、渲染与只读同步。
 - `src/usdt-trc20-recharge.html`：充值面额、精确尾数、确认状态与异常处理。
@@ -59,7 +59,7 @@ API 基础地址为空只会生成示例地址，不会发送请求；正式运�
 
 CLI 使用 `ANTHROPIC_AUTH_TOKEN`（Bearer），直接 HTTP 示例使用自定义 `API_KEY` 变量配合 `x-api-key`。不要让新手同时设置 CLI 的两个鉴权变量。安装、终端语法与配置依据 Claude Code 官方[安装文档](https://code.claude.com/docs/zh-CN/setup)、[网关文档](https://code.claude.com/docs/zh-CN/llm-gateway-connect)和[设置文件文档](https://code.claude.com/docs/zh-CN/settings)；不声称测试了所有版本、扩展或客户端。指南中的模型 ID 为控制台取值占位；价格页仅列由公开报价接口核实的本站请求 ID，不据此声明官方命名或客户端兼容。
 
-安装指南只展示官方安装命令，不由本站构建或检查实际执行。原生 Windows 不要求 Node.js / WSL；PowerShell 与 WinGet 安装选一种。用户 settings.json 示例仅为 env 合并参考，保留已有配置，不将个人密钥放入共享项目设置或 Git。同名 settings env 值可覆盖 shell；修改后需重启核对。`/status` 只检查配置，实际回复与对应使用记录才验证接入；测试请求有用量费用，本地检查不发起收费调用。中文名称仅在首段和一处 FAQ 自然说明，不新建同义 URL 或 meta keywords。
+安装指南只展示官方安装与更新命令，不由本站构建或检查实际执行。原生安装默认后台自动更新；WinGet 默认手动升级，更新后需重新检查版本与诊断。Base URL 指南的 PowerShell 5.1 / 7 请求示例使用对象序列化、UTF-8 正文字节、完整请求头及 60 秒超时；不自动重试，也不以示例生成或语法检查代表真实收费调用成功。两页可见核对日期固定为 `2026-12-10`，由 `scripts/build.mjs` 手动维护，只在对应说明经过实际核对时更新，不随构建时间刷新；它不表示所有客户端版本实测或价格核价日期。原生 Windows 不要求 Node.js / WSL；PowerShell 与 WinGet 安装选一种。用户 settings.json 示例仅为 env 合并参考，保留已有配置，不将个人密钥放入共享项目设置或 Git。同名 settings env 值可覆盖 shell；修改后需重启核对。`/status` 只检查配置，实际回复与对应使用记录才验证接入；测试请求有用量费用，本地检查不发起收费调用。中文名称仅在首段和一处 FAQ 自然说明，不新建同义 URL 或 meta keywords。
 
 正文保留独立第三方、与 Anthropic 无隶属关系及 Claude Pro / Max 订阅账号转接事实。注册无赠送，USDT TRC20 最低面额为 10 USDT，费用和随机尾数以订单页为准；订单 `COMPLETED` 才算充值成功。不要把过去的小额测试付款当成正式最低面额。不要加入 TG 地址、真实密钥、付款地址/二维码或用户截图。
 
